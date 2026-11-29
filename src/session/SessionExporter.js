@@ -8,44 +8,54 @@ import { toast } from '../ui/components/Toast.js';
 export const SessionExporter = {
 
     toJSON(session) {
-        const json = JSON.stringify(session, null, 2);
-        _download(`cognirs_session_${session.id.slice(0, 8)}.json`, json, 'application/json');
+        if (!session) return;
+        const shortId = _shortId(session.id);
+        const json    = JSON.stringify(session, null, 2);
+        _download(`cognirs_session_${shortId}.json`, [json], 'application/json;charset=utf-8');
     },
 
     toCSV(session) {
-        const rows = [[
-            'sessionId', 'participantId', 'group', 'sex', 'age',
-            'testId', 'testName', 'variant', 'nLevel', 'trialIndex',
-            'correct', 'reactionTime_ms', 'timedOut',
-            'falseStart', 'itiElapsedMs', 'errors',
-            'isTarget', 'isGo', 'congruent',
-            'span', 'hit', 'miss', 'falseAlarm',
-            'commission', 'omission', 'correctRejection',
-            'key', 'side', 'letter', 'response',
-        ]];
+        if (!session) return;
+        const shortId = _shortId(session.id);
 
-        session.tests.forEach((testEntry) => {
-            const { testId, name, results } = testEntry;
+        const chunks = [
+            '\uFEFF',
+            [
+                'sessionId', 'participantId', 'group', 'sex', 'age',
+                'testId', 'testName', 'variant', 'nLevel', 'trialIndex',
+                'correct', 'reactionTime_ms', 'timedOut',
+                'falseStart', 'itiElapsedMs', 'errors',
+                'isTarget', 'isGo', 'congruent',
+                'span', 'hit', 'miss', 'falseAlarm',
+                'commission', 'omission', 'correctRejection',
+                'key', 'side', 'letter', 'response',
+            ].join(',') + '\n',
+        ];
+
+        (session.tests ?? []).forEach((testEntry) => {
+            const { testId, name, results = [] } = testEntry;
             results.forEach((r) => {
-                const nLevel  = _resolveNLevel(testEntry, r);
-                const variant = _resolveVariant(testEntry, r, nLevel);
+                const nLevel      = _resolveNLevel(testEntry, r);
+                const variant     = _resolveVariant(testEntry, r, nLevel);
                 const responseVal = Array.isArray(r.response)
                     ? r.response.join('-')
                     : (r.response ?? '');
 
-                rows.push([
-                    session.id,
-                    session.participant.id,
-                    session.participant.group,
-                    session.participant.sex ?? '',
-                    session.participant.age,
+                const row = [
+                    session.id ?? '',
+                    session.participant?.id ?? '',
+                    session.participant?.group ?? '',
+                    session.participant?.sex ?? '',
+                    session.participant?.age ?? '',
                     testId,
                     name,
                     variant,
                     nLevel,
                     r.trialIndex !== undefined && r.trialIndex !== null ? r.trialIndex : '',
                     _bool(r.correct),
-                    r.reactionTime != null ? +r.reactionTime.toFixed(2) : -1,
+                    typeof r.reactionTime === 'number' && Number.isFinite(r.reactionTime)
+                        ? +r.reactionTime.toFixed(2)
+                        : -1,
                     _bool(r.timedOut),
                     _bool(r.falseStart),
                     r.itiElapsedMs ?? '',
@@ -64,59 +74,78 @@ export const SessionExporter = {
                     r.side ?? '',
                     r.letter ?? '',
                     responseVal,
-                ].map(_escapeCSV));
+                ].map(_escapeCSV);
+
+                chunks.push(row.join(',') + '\n');
             });
         });
 
         _download(
-            `cognirs_behavioral_${session.id.slice(0, 8)}.csv`,
-            rows.map(r => r.join(',')).join('\n'),
-            'text/csv'
+            `cognirs_behavioral_${shortId}.csv`,
+            chunks,
+            'text/csv;charset=utf-8'
         );
     },
 
     toFNIRSCSV(session) {
-        if (!session.fnirs?.samples?.length) {
+        const samples = session?.fnirs?.samples ?? [];
+        if (!samples.length) {
             toast('No fNIRS samples recorded in this session', 'warning');
             return;
         }
 
-        const rows = ['relativeTime_ms,deviceTimestamp_ms,channel,hbo,hbr'];
+        const shortId = _shortId(session.id);
+        const markers = session.fnirs?.markers ?? [];
 
         const events = [
-            ...session.fnirs.samples.map(s => ({
+            ...samples.map(s => ({
                 type: 'sample',
-                t:    s.relativeTime ?? s.timestamp ?? 0,
+                t:    typeof s.relativeTime === 'number' ? s.relativeTime : (typeof s.timestamp === 'number' ? s.timestamp : 0),
                 data: s,
             })),
-            ...session.fnirs.markers.map(m => ({
+            ...markers.map(m => ({
                 type: 'marker',
-                t:    m.relativeTime ?? 0,
+                t:    typeof m.relativeTime === 'number' ? m.relativeTime : 0,
                 data: m,
             })),
         ].sort((a, b) => a.t - b.t);
 
-        events.forEach(ev => {
+        const chunks = [
+            '\uFEFF',
+            'relativeTime_ms,deviceTimestamp_ms,channel,hbo,hbr\n',
+        ];
+
+        for (let i = 0; i < events.length; i++) {
+            const ev = events[i];
             if (ev.type === 'sample') {
                 const s = ev.data;
-                rows.push(
-                    `${ev.t.toFixed(3)},${s.deviceTimestamp ?? ''},${s.channel},${s.hbo.toFixed(6)},${s.hbr.toFixed(6)}`
+                chunks.push(
+                    `${_num(ev.t, 3)},${s.deviceTimestamp ?? ''},${s.channel ?? ''},${_num(s.hbo, 6)},${_num(s.hbr, 6)}\n`
                 );
             } else {
                 const m = ev.data;
-                rows.push(
-                    `# MARKER,${_escapeCSV(m.type)},${ev.t.toFixed(3)},${_escapeCSV(JSON.stringify(m.payload ?? ''))}`
+                chunks.push(
+                    `# MARKER,${_escapeCSV(m.type)},${_num(ev.t, 3)},${_escapeCSV(JSON.stringify(m.payload ?? ''))}\n`
                 );
             }
-        });
+        }
 
         _download(
-            `cognirs_fnirs_${session.id.slice(0, 8)}.csv`,
-            rows.join('\n'),
-            'text/csv'
+            `cognirs_fnirs_${shortId}.csv`,
+            chunks,
+            'text/csv;charset=utf-8'
         );
     },
 };
+
+function _shortId(id) {
+    return typeof id === 'string' && id.length ? id.slice(0, 8) : 'session';
+}
+
+function _num(val, decimals) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return '';
+    return val.toFixed(decimals);
+}
 
 function _resolveNLevel(testEntry, trial) {
     if (trial.n !== undefined && trial.n !== null) return trial.n;
@@ -170,8 +199,8 @@ function _escapeCSV(val) {
     return str;
 }
 
-function _download(filename, content, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
+function _download(filename, blobParts, mimeType) {
+    const blob = new Blob(blobParts, { type: mimeType });
     const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
     a.click();

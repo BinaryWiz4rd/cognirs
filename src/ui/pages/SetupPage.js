@@ -11,7 +11,40 @@ import { fnirsDevice }               from '../../fnirs/FNIRSDevice.js';
 import { stateManager }              from '../../core/StateManager.js';
 import { toast }                     from '../components/Toast.js';
 
-const GROUPS = ['Attention & Inhibition', 'Working Memory', 'Executive Function'];
+const GROUPS    = ['Attention & Inhibition', 'Working Memory', 'Executive Function'];
+const DRAFT_KEY = 'cognirs_setup_draft';
+
+function loadDraft() {
+    try {
+        return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null') || {};
+    } catch {
+        return {};
+    }
+}
+
+function saveDraft() {
+    try {
+        const draft = {
+            id:       document.getElementById('p-id')?.value ?? '',
+            age:      document.getElementById('p-age')?.value ?? '',
+            group:    document.getElementById('p-group')?.value ?? 'control',
+            sex:      document.getElementById('p-sex')?.value ?? '',
+            notes:    document.getElementById('p-notes')?.value ?? '',
+            selected: [...document.querySelectorAll('.test-checkbox:checked')].map(c => c.value),
+        };
+        sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+        // ignore storage quota errors
+    }
+}
+
+function clearDraft() {
+    try {
+        sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+        // ignore storage errors
+    }
+}
 
 export function renderSetupPage(mountEl) {
     const initialState = stateManager.getState();
@@ -151,6 +184,19 @@ export function renderSetupPage(mountEl) {
     </div>
   `;
 
+    const draft = loadDraft();
+    if (draft.id)    document.getElementById('p-id').value    = draft.id;
+    if (draft.age)   document.getElementById('p-age').value   = draft.age;
+    if (draft.group) document.getElementById('p-group').value = draft.group;
+    if (draft.sex)   document.getElementById('p-sex').value   = draft.sex;
+    if (draft.notes) document.getElementById('p-notes').value = draft.notes;
+    if (Array.isArray(draft.selected)) {
+        const selectedSet = new Set(draft.selected);
+        document.querySelectorAll('.test-checkbox').forEach(cb => {
+            cb.checked = selectedSet.has(cb.value);
+        });
+    }
+
     const modeSelect = document.getElementById('fnirs-mode');
     const urlGroup   = document.getElementById('fnirs-url-group');
     const urlInput   = document.getElementById('fnirs-url');
@@ -158,6 +204,19 @@ export function renderSetupPage(mountEl) {
     const countEl    = document.getElementById('battery-count');
 
     let unsubState = null;
+    let unsubNav   = null;
+
+    const cleanup = () => {
+        if (typeof unsubState === 'function') unsubState();
+        if (typeof stateManager.unsubscribe === 'function') {
+            stateManager.unsubscribe(updateFnirsUI);
+        }
+        if (typeof unsubNav === 'function') unsubNav();
+        mountEl.removeEventListener('input', saveDraft);
+        mountEl.removeEventListener('change', saveDraft);
+        unsubState = null;
+        unsubNav   = null;
+    };
 
     const updateSelectedCount = () => {
         const count = document.querySelectorAll('.test-checkbox:checked').length;
@@ -175,7 +234,7 @@ export function renderSetupPage(mountEl) {
     const updateFnirsUI = () => {
         const badgeEl = document.getElementById('fnirs-badge');
         if (!badgeEl) {
-            unsubState?.();
+            cleanup();
             return;
         }
 
@@ -211,7 +270,14 @@ export function renderSetupPage(mountEl) {
 
     updateFnirsUI();
     updateSelectedCount();
+
     unsubState = stateManager.subscribe(updateFnirsUI);
+    unsubNav   = eventBus.on(EVENTS.NAVIGATE, (page) => {
+        if (page !== 'setup') cleanup();
+    });
+
+    mountEl.addEventListener('input', saveDraft);
+    mountEl.addEventListener('change', saveDraft);
 
     document.getElementById('test-list').addEventListener('change', updateSelectedCount);
 
@@ -220,6 +286,13 @@ export function renderSetupPage(mountEl) {
         urlGroup.style.display = selectedMode === 'cortivision' ? '' : 'none';
         if (!fnirsDevice.isConnected) {
             fnirsDevice.setMode(selectedMode);
+        }
+    });
+
+    urlInput.addEventListener('change', () => {
+        const trimmed = urlInput.value.trim();
+        if (trimmed && typeof stateManager.setState === 'function') {
+            stateManager.setState({ fnirsUrl: trimmed });
         }
     });
 
@@ -235,6 +308,10 @@ export function renderSetupPage(mountEl) {
 
         const selectedMode = modeSelect.value;
         const url          = urlInput.value.trim() || 'ws://127.0.0.1:5732';
+
+        if (typeof stateManager.setState === 'function') {
+            stateManager.setState({ fnirsUrl: url });
+        }
 
         try {
             fnirsDevice.setMode(selectedMode);
@@ -256,11 +333,13 @@ export function renderSetupPage(mountEl) {
     document.getElementById('select-all').addEventListener('click', () => {
         document.querySelectorAll('.test-checkbox').forEach(c => (c.checked = true));
         updateSelectedCount();
+        saveDraft();
     });
 
     document.getElementById('select-none').addEventListener('click', () => {
         document.querySelectorAll('.test-checkbox').forEach(c => (c.checked = false));
         updateSelectedCount();
+        saveDraft();
     });
 
     document.getElementById('setup-begin').addEventListener('click', () => {
@@ -292,7 +371,8 @@ export function renderSetupPage(mountEl) {
             .filter(t => selected.includes(t.id))
             .map(t => createTask(t.taskId, t.config));
 
-        unsubState?.();
+        clearDraft();
+        cleanup();
         eventBus.emit(EVENTS.NAVIGATE, 'test');
 
         const runnerContainer = mountEl.querySelector('.test-runner') ?? document.querySelector('.test-runner');
@@ -307,4 +387,6 @@ export function renderSetupPage(mountEl) {
             container: runnerContainer,
         });
     });
+
+    return cleanup;
 }

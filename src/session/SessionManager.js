@@ -36,7 +36,9 @@ function persistSession(session) {
                     : null,
             };
             sessionStorage.setItem(STORAGE_KEY, JSON.stringify(lightweight));
-        } catch { /* ignore storage restrictions */ }
+        } catch {
+            // Ignore storage quota restrictions
+        }
     }
 }
 
@@ -59,12 +61,12 @@ function loadPersistedSession() {
 
 class SessionManager {
     constructor() {
-        this._session            = loadPersistedSession();
-        this._testQueue          = [];
-        this._currentTest        = null;
-        this._container          = null;
-        this._unsubTest          = null;
-        this._nextTestTimer      = null;
+        this._session             = loadPersistedSession();
+        this._testQueue           = [];
+        this._currentTest         = null;
+        this._container           = null;
+        this._unsubTest           = null;
+        this._nextTestTimer       = null;
         this._beforeUnloadHandler = null;
 
         if (this._session) {
@@ -91,6 +93,11 @@ class SessionManager {
      * @param {HTMLElement} opts.container   — DOM element to mount tests into
      */
     begin({ participant, tests, container }) {
+        if (!Array.isArray(tests) || !tests.length) {
+            log.warn('Attempted to start session with an empty test battery');
+            return;
+        }
+
         if (this.isActive()) {
             this.abort();
         }
@@ -153,8 +160,13 @@ class SessionManager {
         }
 
         this._testQueue = [];
+        this._container = null;
         this._session   = null;
-        try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+        try {
+            sessionStorage.removeItem(STORAGE_KEY);
+        } catch {
+            // Ignore storage restrictions
+        }
         stateManager.setState({ session: null, currentTest: null });
     }
 
@@ -179,8 +191,19 @@ class SessionManager {
     _runNextTest() {
         if (!this._session) return;
 
+        if (this._unsubTest) {
+            this._unsubTest();
+            this._unsubTest = null;
+        }
+
         if (!this._testQueue.length) {
             this._end();
+            return;
+        }
+
+        if (!this._container) {
+            log.error('Test runner container missing — aborting session');
+            this.abort();
             return;
         }
 
@@ -190,7 +213,10 @@ class SessionManager {
         this._unsubTest = eventBus.on(EVENTS.TEST_ENDED, ({ testId, results }) => {
             if (!this._currentTest || testId !== this._currentTest.id) return;
 
-            if (this._unsubTest) { this._unsubTest(); this._unsubTest = null; }
+            if (this._unsubTest) {
+                this._unsubTest();
+                this._unsubTest = null;
+            }
 
             this._session.tests.push({
                 testId,
@@ -207,21 +233,30 @@ class SessionManager {
             this._nextTestTimer = setTimeout(() => this._runNextTest(), 1200);
         });
 
-        this._container.innerHTML = '';
-        this._currentTest.mount(this._container);
-        eventBus.emit(EVENTS.TEST_STARTED, { testId: this._currentTest.id, name: this._currentTest.name });
-        log.info(`Mounting test: ${this._currentTest.id}`);
+        try {
+            this._container.innerHTML = '';
+            this._currentTest.mount(this._container);
+            eventBus.emit(EVENTS.TEST_STARTED, { testId: this._currentTest.id, name: this._currentTest.name });
+            log.info(`Mounting test: ${this._currentTest.id}`);
+        } catch (err) {
+            log.error(`Failed to mount test "${this._currentTest?.id}"`, err);
+            this.abort();
+        }
     }
 
     _end() {
         this._detachBeforeUnloadGuard();
         clearTimeout(this._nextTestTimer);
         this._nextTestTimer = null;
-        if (this._unsubTest) { this._unsubTest(); this._unsubTest = null; }
+        if (this._unsubTest) {
+            this._unsubTest();
+            this._unsubTest = null;
+        }
 
         const recording = fnirsDevice.stopRecording();
         this._session.fnirs   = recording;
         this._session.endTime = new Date().toISOString();
+        this._container       = null;
 
         persistSession(this._session);
         stateManager.setState({ session: { ...this._session }, currentTest: null });
@@ -229,7 +264,9 @@ class SessionManager {
         log.info('Session ended', this._session.id);
     }
 
-    getSession() { return this._session; }
+    getSession() {
+        return this._session;
+    }
 }
 
 export const sessionManager = new SessionManager();

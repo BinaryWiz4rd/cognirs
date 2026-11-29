@@ -21,6 +21,7 @@ export class FNIRSDevice {
 
         this._recorder           = new FNIRSRecorder();
         this._connected          = false;
+        this._connecting         = false;
     }
 
     get recorder()    { return this._recorder; }
@@ -30,8 +31,8 @@ export class FNIRSDevice {
     get deviceUrl()   { return this._activeAdapter.deviceUrl ?? null; }
 
     setMode(mode) {
-        if (this._connected) {
-            throw new Error('Cannot switch fNIRS protocol while a connection is active.');
+        if (this._connected || this._connecting) {
+            throw new Error('Cannot switch fNIRS protocol while a connection is active or connecting.');
         }
 
         if (mode === 'cortivision') {
@@ -44,15 +45,26 @@ export class FNIRSDevice {
             this._activeAdapter = this._serialAdapter;
             stateManager.setState({ fnirsMode: 'simulator' });
             log.info('Configured fNIRS transport for offline 50 Hz simulator');
-        } else {
+        } else if (mode === 'serial') {
             this._mode          = 'serial';
             this._activeAdapter = this._serialAdapter;
             stateManager.setState({ fnirsMode: 'serial' });
             log.info('Configured fNIRS transport for WebSerial interface');
+        } else {
+            throw new Error(`Unsupported fNIRS acquisition mode: "${mode}"`);
         }
     }
 
     async connect(options = {}) {
+        if (this._connecting) {
+            log.warn('Connection attempt already in progress - ignoring duplicate connect() call');
+            return;
+        }
+        if (this._connected) {
+            log.info('fNIRS device already connected');
+            return { simulated: this.isSimulated, mode: this._mode, url: this.deviceUrl };
+        }
+
         const state    = stateManager.getState();
         const url      = options.url ?? state.fnirsUrl ?? 'ws://127.0.0.1:5732';
         const simulate = options.simulate ?? (this._mode === 'simulator');
@@ -61,6 +73,7 @@ export class FNIRSDevice {
             stateManager.setState({ fnirsUrl: url });
         }
 
+        this._connecting = true;
         stateManager.setState({ fnirsStatus: 'connecting' });
         log.info(`Connecting via [${this._mode}] protocol...`);
 
@@ -74,7 +87,8 @@ export class FNIRSDevice {
                 onClose: (event)   => this._onClose(event),
             });
 
-            this._connected = true;
+            this._connecting = false;
+            this._connected  = true;
 
             if (this._recorder.isActive) {
                 this._recorder.addManualMarker('STREAM_RECONNECTED');
@@ -92,7 +106,8 @@ export class FNIRSDevice {
             log.info(`fNIRS device connected (${this._mode})`, result);
             return result;
         } catch (err) {
-            this._connected = false;
+            this._connecting = false;
+            this._connected  = false;
             stateManager.setState({ fnirsStatus: 'error' });
             eventBus.emit(EVENTS.FNIRS_ERROR, err);
             log.error(`fNIRS connection failed (${this._mode})`, err);
@@ -101,11 +116,20 @@ export class FNIRSDevice {
     }
 
     async disconnect() {
-        await this._activeAdapter.disconnect();
+        this._connecting = false;
+        const wasConnected = this._connected;
         this._connected = false;
-        stateManager.setState({ fnirsStatus: 'disconnected' });
-        eventBus.emit(EVENTS.FNIRS_DISCONNECTED, { unexpected: false });
-        log.info('fNIRS device disconnected');
+
+        try {
+            await this._activeAdapter.disconnect();
+        } finally {
+            if (wasConnected && this._recorder.isActive) {
+                this._recorder.addManualMarker('STREAM_DISCONNECTED');
+            }
+            stateManager.setState({ fnirsStatus: 'disconnected' });
+            eventBus.emit(EVENTS.FNIRS_DISCONNECTED, { unexpected: false });
+            log.info('fNIRS device disconnected');
+        }
     }
 
     startRecording() {
@@ -132,8 +156,9 @@ export class FNIRSDevice {
     }
 
     _onClose(event) {
-        if (!this._connected) return;
+        if (!this._connected && !this._connecting) return;
 
+        this._connecting = false;
         this._connected  = false;
         const unexpected = Boolean(event && event.code !== 1000);
 

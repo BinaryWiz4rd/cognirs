@@ -41,8 +41,11 @@ export function renderResultsPage(mountEl) {
     }
 
     const { participant, fnirs, tests } = session;
+    const sampleCount = fnirs?.samples?.length ?? 0;
 
-    const scoredResults = tests.flatMap(t => t.results).filter(r => r.correct !== undefined && !r.falseStart);
+    const scoredResults = tests
+        .flatMap(t => t.results ?? [])
+        .filter(r => r.correct !== undefined && !r.falseStart);
     const overallAcc = scoredResults.length
         ? Math.round(scoredResults.filter(r => r.correct).length / scoredResults.length * 100)
         : '—';
@@ -65,7 +68,7 @@ export function renderResultsPage(mountEl) {
         <div class="results-export">
           <button class="btn btn--sm" id="exp-json">Export JSON</button>
           <button class="btn btn--sm btn--success" id="exp-csv">Export Behavioral CSV</button>
-          <button class="btn btn--sm" id="exp-fnirs">Export fNIRS CSV</button>
+          <button class="btn btn--sm" id="exp-fnirs" ${sampleCount === 0 ? 'disabled' : ''}>Export fNIRS CSV</button>
         </div>
       </div>
 
@@ -79,12 +82,12 @@ export function renderResultsPage(mountEl) {
           <span class="stat-block__label">Overall accuracy</span>
         </div>
         <div class="card stat-block">
-          <span class="stat-block__value">${fnirs?.samples?.length?.toLocaleString() ?? 0}</span>
+          <span class="stat-block__value">${sampleCount.toLocaleString()}</span>
           <span class="stat-block__label">fNIRS samples</span>
         </div>
       </div>
 
-      ${tests.map(({ testId, name, results }, i) => {
+      ${tests.map(({ testId, name, results = [] }, i) => {
         const entry      = TASK_REGISTRY[testId];
         const label      = name || entry?.label || testId;
         const metrics    = entry ? entry.buildMetrics(results) : [];
@@ -115,7 +118,7 @@ export function renderResultsPage(mountEl) {
         <h3 style="margin-bottom:var(--space-lg);">fNIRS Recording</h3>
         <div class="grid-3">
           <div class="stat-block">
-            <span class="stat-block__value">${fnirs?.samples?.length?.toLocaleString() ?? 0}</span>
+            <span class="stat-block__value">${sampleCount.toLocaleString()}</span>
             <span class="stat-block__label">Samples</span>
           </div>
           <div class="stat-block">
@@ -123,7 +126,7 @@ export function renderResultsPage(mountEl) {
             <span class="stat-block__label">Event markers</span>
           </div>
           <div class="stat-block">
-            <span class="stat-block__value">${fnirs?.duration ? (fnirs.duration / 1000).toFixed(1) + ' s' : '—'}</span>
+            <span class="stat-block__value">${typeof fnirs?.duration === 'number' ? (fnirs.duration / 1000).toFixed(1) + ' s' : '—'}</span>
             <span class="stat-block__label">Duration</span>
           </div>
         </div>
@@ -134,5 +137,7 @@ export function renderResultsPage(mountEl) {
 
     mountEl.querySelector('#exp-json')?.addEventListener('click', () => SessionExporter.toJSON(session));
     mountEl.querySelector('#exp-csv')?.addEventListener('click', () => SessionExporter.toCSV(session));
-    mountEl.querySelector('#exp-fnirs')?.addEventListener('click', () => SessionExporter.toFNIRSCSV(session));
+    if (sampleCount > 0) {
+        mountEl.querySelector('#exp-fnirs')?.addEventListener('click', () => SessionExporter.toFNIRSCSV(session));
+    }
 }
