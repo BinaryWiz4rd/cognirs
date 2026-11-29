@@ -1,5 +1,5 @@
 @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(10px); }
+    from { opacity: 0; transform: translateY(8px); }
     to   { opacity: 1; transform: translateY(0); }
 }
 
@@ -14,49 +14,61 @@
 }
 
 @keyframes slideUp {
-    from { opacity: 0; transform: translateY(16px); }
+    from { opacity: 0; transform: translateY(12px); }
     to   { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes slideInRight {
-    from { opacity: 0; transform: translateX(16px); }
-    to   { opacity: 1; transform: translateX(0); }
+@keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.45; transform: scale(0.88); }
 }
 
 @keyframes shake {
     0%, 100% { transform: translateX(0); }
-    20%       { transform: translateX(-5px); }
-    40%       { transform: translateX(5px); }
-    60%       { transform: translateX(-3px); }
-    80%       { transform: translateX(3px); }
+    25%      { transform: translateX(-5px); }
+    50%      { transform: translateX(5px); }
+    75%      { transform: translateX(-3px); }
 }
 
 @keyframes correctPop {
     0%   { transform: scale(1); }
-    40%  { transform: scale(1.06); }
+    45%  { transform: scale(1.04); }
     100% { transform: scale(1); }
 }
 
 @keyframes countdownScale {
-    0%   { transform: scale(1.3); opacity: 0.3; }
+    0%   { transform: scale(1.25); opacity: 0.3; }
     60%  { opacity: 1; }
     100% { transform: scale(1); opacity: 1; }
 }
 
 @keyframes stimulusAppear {
-    from { opacity: 0; transform: scale(0.9); }
+    from { opacity: 0; transform: scale(0.93); }
     to   { opacity: 1; transform: scale(1); }
 }
 
-.anim-fade-in    { animation: fadeIn 0.35s ease forwards; }
-.anim-fade-fast  { animation: fadeInFast 0.2s ease forwards; }
-.anim-scale-in   { animation: scaleIn 0.3s ease forwards; }
-.anim-slide-up   { animation: slideUp 0.4s ease forwards; }
-.anim-shake      { animation: shake 0.35s ease; }
-.anim-correct    { animation: correctPop 0.3s ease; }
+@keyframes nbackAppear {
+    from { transform: scale(0.94); opacity: 0.4; }
+    to   { transform: scale(1);    opacity: 1; }
+}
 
-.anim-d1 { animation-delay: 80ms; }
-.anim-d2 { animation-delay: 160ms; }
-.anim-d3 { animation-delay: 240ms; }
-.anim-d4 { animation-delay: 320ms; }
-.anim-d5 { animation-delay: 400ms; }
+.anim-fade-in   { animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-fade-fast { animation: fadeInFast 0.18s ease both; }
+.anim-scale-in  { animation: scaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-slide-up  { animation: slideUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.anim-shake     { animation: shake 0.35s ease; }
+.anim-correct   { animation: correctPop 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+
+.anim-d1 { animation-delay: 50ms; }
+.anim-d2 { animation-delay: 100ms; }
+.anim-d3 { animation-delay: 150ms; }
+.anim-d4 { animation-delay: 200ms; }
+.anim-d5 { animation-delay: 250ms; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

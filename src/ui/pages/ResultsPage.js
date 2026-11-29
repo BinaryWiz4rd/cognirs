@@ -3,9 +3,10 @@
  * Delegates per-task labels and metric calculations to TASK_REGISTRY.
  */
 
-import { stateManager }    from '../../core/StateManager.js';
-import { SessionExporter } from '../../session/SessionExporter.js';
-import { TASK_REGISTRY }   from '../../tasks/taskRegistry.js';
+import { eventBus, EVENTS } from '../../core/EventBus.js';
+import { stateManager }     from '../../core/StateManager.js';
+import { SessionExporter }  from '../../session/SessionExporter.js';
+import { TASK_REGISTRY }    from '../../tasks/taskRegistry.js';
 
 const HTML_ESCAPE_MAP = {
     '&': '&amp;',
@@ -26,11 +27,16 @@ export function renderResultsPage(mountEl) {
         mountEl.innerHTML = `
       <div class="anim-fade-in">
         <h2>Results</h2>
-        <div class="card" style="margin-top:var(--space-xl);text-align:center;padding:var(--space-2xl);">
-          <p style="color:var(--color-text-muted);">No session data available. Complete a session first.</p>
+        <div class="card" style="margin-top:var(--space-lg);text-align:center;padding:var(--space-2xl);">
+          <p style="color:var(--color-text-muted);margin-bottom:var(--space-md);">
+            No session data available. Complete a session first.
+          </p>
+          <button class="btn btn--primary" id="results-empty-start">Start new session</button>
         </div>
       </div>
     `;
+        mountEl.querySelector('#results-empty-start')
+            ?.addEventListener('click', () => eventBus.emit(EVENTS.NAVIGATE, 'setup'));
         return;
     }
 
@@ -47,7 +53,7 @@ export function renderResultsPage(mountEl) {
       <div class="results-header">
         <div>
           <h2>Session Results</h2>
-          <div class="results-participant-info" style="margin-top:var(--space-sm);">
+          <div class="results-participant-info">
             <span class="badge badge--neutral">ID: ${escapeHtml(participant.id)}</span>
             <span class="badge badge--neutral">Age: ${escapeHtml(participant.age)}</span>
             ${participant.sex ? `<span class="badge badge--neutral">${participant.sex === 'F' ? 'Female' : 'Male'}</span>` : ''}
@@ -58,7 +64,7 @@ export function renderResultsPage(mountEl) {
         </div>
         <div class="results-export">
           <button class="btn btn--sm" id="exp-json">Export JSON</button>
-          <button class="btn btn--sm btn--success" id="exp-csv">Export CSV</button>
+          <button class="btn btn--sm btn--success" id="exp-csv">Export Behavioral CSV</button>
           <button class="btn btn--sm" id="exp-fnirs">Export fNIRS CSV</button>
         </div>
       </div>

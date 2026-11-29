@@ -1,15 +1,15 @@
 /**
- * Session configuration page: participant metadata, fNIRS transport setup
- * (Cortivision LSL WebSocket bridge, 50 Hz offline simulator, or WebSerial),
- * and cognitive task selection.
+ * Session setup page: participant metadata, fNIRS acquisition source
+ * (Cortivision LSL WebSocket bridge, 50 Hz simulator, or WebSerial COM),
+ * and cognitive task battery selection.
  */
 
-import { eventBus, EVENTS }            from '../../core/EventBus.js';
-import { sessionManager }              from '../../session/SessionManager.js';
-import { SETUP_BATTERY, createTask }   from '../../tasks/taskRegistry.js';
-import { fnirsDevice }                 from '../../fnirs/FNIRSDevice.js';
-import { stateManager }                from '../../core/StateManager.js';
-import { toast }                       from '../components/Toast.js';
+import { eventBus, EVENTS }          from '../../core/EventBus.js';
+import { sessionManager }            from '../../session/SessionManager.js';
+import { SETUP_BATTERY, createTask } from '../../tasks/taskRegistry.js';
+import { fnirsDevice }               from '../../fnirs/FNIRSDevice.js';
+import { stateManager }              from '../../core/StateManager.js';
+import { toast }                     from '../components/Toast.js';
 
 const GROUPS = ['Attention & Inhibition', 'Working Memory', 'Executive Function'];
 
@@ -21,59 +21,71 @@ export function renderSetupPage(mountEl) {
     const groupedHtml = GROUPS.map(group => {
         const tests = SETUP_BATTERY.filter(t => t.group === group);
         return `
-      <div class="setup-test-group">
-        <p class="setup-group-label">${group}</p>
-        ${tests.map(t => `
-          <label class="setup-test-option">
-            <input type="checkbox" class="test-checkbox" value="${t.id}" />
-            <div>
-              <span class="setup-test-name">${t.label}</span>
-              <span class="setup-test-sub">${t.sub}</span>
-            </div>
-          </label>
-        `).join('')}
+      <div style="margin-bottom: var(--space-md);">
+        <div class="setup-group-title">${group}</div>
+        <div class="setup-test-list">
+          ${tests.map(t => `
+            <label class="setup-test-item">
+              <input type="checkbox" class="test-checkbox" value="${t.id}" />
+              <div>
+                <span class="setup-test-item__label">${t.label}</span>
+                <span class="setup-test-item__sub">${t.sub}</span>
+              </div>
+            </label>
+          `).join('')}
+        </div>
       </div>
     `;
     }).join('');
 
     mountEl.innerHTML = `
     <div class="anim-fade-in">
-      <h2 style="margin-bottom: var(--space-sm);">Session Setup</h2>
-      <p style="color: var(--color-text-muted); margin-bottom: var(--space-xl);">
-        Configure participant details and select the test battery to administer.
-      </p>
+      <div style="margin-bottom: var(--space-lg);">
+        <h2>New session</h2>
+        <p style="font-size: 0.9rem; color: var(--color-text-muted); margin-top: 2px;">
+          Configure participant details, fNIRS acquisition stream, and cognitive test battery
+        </p>
+      </div>
 
-      <div class="grid-2" style="align-items: start; gap: var(--space-xl);">
+      <div class="setup-grid">
 
-        <div style="display:flex; flex-direction:column; gap:var(--space-lg);">
+        <div class="setup-left">
           <div class="card">
-            <h3 style="margin-bottom: var(--space-lg);">Participant information</h3>
+            <h3 style="margin-bottom: var(--space-md);">Participant</h3>
             <div class="setup-form">
-              <div class="form-group">
-                <label class="form-label" for="p-id">Participant ID</label>
-                <input class="input" id="p-id" type="text" placeholder="e.g. P001" autocomplete="off" />
+              <div class="setup-form-row">
+                <div class="form-group">
+                  <label class="form-label" for="p-id">Participant ID</label>
+                  <input class="input setup-mono" id="p-id" type="text" placeholder="e.g. P001" autocomplete="off" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="p-age">Age (6–99)</label>
+                  <input class="input setup-mono" id="p-age" type="number" min="6" max="99" placeholder="Years" />
+                </div>
               </div>
-              <div class="form-group">
-                <label class="form-label" for="p-age">Age</label>
-                <input class="input" id="p-age" type="number" min="6" max="99" placeholder="Years (6–99)" />
+
+              <div class="setup-form-row">
+                <div class="form-group">
+                  <label class="form-label" for="p-group">Group</label>
+                  <select class="select" id="p-group">
+                    <option value="control">Neurotypical control</option>
+                    <option value="adhd">ADHD</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="p-sex">Sex assigned at birth</label>
+                  <select class="select" id="p-sex">
+                    <option value="">Unspecified</option>
+                    <option value="F">Female</option>
+                    <option value="M">Male</option>
+                  </select>
+                </div>
               </div>
+
               <div class="form-group">
-                <label class="form-label" for="p-group">Group</label>
-                <select class="select" id="p-group">
-                  <option value="control">Neurotypical control</option>
-                  <option value="adhd">ADHD</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="p-sex">Sex assigned at birth</label>
-                <select class="select" id="p-sex">
-                  <option value="">Not specified</option>
-                  <option value="F">Female</option>
-                  <option value="M">Male</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="p-notes">Session notes</label>
+                <label class="form-label" for="p-notes">Notes (optional)</label>
                 <input class="input" id="p-notes" type="text"
                   placeholder="Medication, comorbidities, observations…" />
               </div>
@@ -81,12 +93,12 @@ export function renderSetupPage(mountEl) {
           </div>
 
           <div class="card">
-            <h3 style="margin-bottom: var(--space-sm);">fNIRS device</h3>
-            <p style="font-size:0.85rem; color:var(--color-text-muted); margin-bottom:var(--space-md);">
-              Connect to the Cortivision PHOTON Cap via the local LSL WebSocket bridge, or use the 50 Hz simulator for offline testing.
+            <h3 style="margin-bottom: 4px;">fNIRS device</h3>
+            <p style="font-size: 0.83rem; color: var(--color-text-muted); margin-bottom: var(--space-md);">
+              Connect via Cortivision LSL bridge, WebSerial COM, or the 50 Hz simulator.
             </p>
 
-            <div class="setup-form" style="margin-bottom: var(--space-md);">
+            <div class="setup-form">
               <div class="form-group">
                 <label class="form-label" for="fnirs-mode">Acquisition source</label>
                 <select class="select" id="fnirs-mode">
@@ -104,32 +116,34 @@ export function renderSetupPage(mountEl) {
 
               <div class="form-group" id="fnirs-url-group" style="${initialMode === 'cortivision' ? '' : 'display:none;'}">
                 <label class="form-label" for="fnirs-url">LSL WebSocket bridge URL</label>
-                <input class="input" id="fnirs-url" type="text" value="${initialUrl}"
+                <input class="input setup-mono" id="fnirs-url" type="text" value="${initialUrl}"
                   placeholder="ws://127.0.0.1:5732" autocomplete="off" />
               </div>
             </div>
 
-            <div id="fnirs-badge" style="margin-bottom: var(--space-md);"></div>
-            <button class="btn" id="setup-connect">Connect stream</button>
+            <div class="setup-fnirs-status">
+              <div id="fnirs-badge"></div>
+              <button type="button" class="btn btn--sm" id="setup-connect">Connect</button>
+            </div>
           </div>
         </div>
 
-        <div style="display:flex; flex-direction:column; gap:var(--space-lg);">
-          <div class="card">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-lg);">
-              <h3>Test battery</h3>
-              <div style="display:flex; gap:var(--space-xs);">
-                <button class="btn btn--sm btn--ghost" id="select-all">Select all</button>
-                <button class="btn btn--sm btn--ghost" id="select-none">Clear</button>
-              </div>
-            </div>
-            <div class="setup-tests" id="test-list">
-              ${groupedHtml}
+        <div class="card">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-md);">
+            <h3>Cognitive battery</h3>
+            <div style="display: flex; gap: var(--space-xs);">
+              <button type="button" class="btn btn--sm btn--ghost" id="select-all">Select all</button>
+              <button type="button" class="btn btn--sm btn--ghost" id="select-none">Clear</button>
             </div>
           </div>
 
-          <div style="text-align:right;">
-            <button class="btn btn--primary btn--lg" id="setup-begin">Begin session</button>
+          <div id="test-list">
+            ${groupedHtml}
+          </div>
+
+          <div class="setup-battery-footer">
+            <span class="setup-battery-count" id="battery-count">0 of ${SETUP_BATTERY.length} selected</span>
+            <button type="button" class="btn btn--primary btn--lg" id="setup-begin">Begin session</button>
           </div>
         </div>
 
@@ -141,8 +155,16 @@ export function renderSetupPage(mountEl) {
     const urlGroup   = document.getElementById('fnirs-url-group');
     const urlInput   = document.getElementById('fnirs-url');
     const connectBtn = document.getElementById('setup-connect');
+    const countEl    = document.getElementById('battery-count');
 
     let unsubState = null;
+
+    const updateSelectedCount = () => {
+        const count = document.querySelectorAll('.test-checkbox:checked').length;
+        if (countEl) {
+            countEl.textContent = `${count} of ${SETUP_BATTERY.length} selected`;
+        }
+    };
 
     const getConnectedLabel = (mode) => {
         if (fnirsDevice.isSimulated || mode === 'simulator') return 'Simulation mode (50 Hz)';
@@ -161,15 +183,15 @@ export function renderSetupPage(mountEl) {
         const isActive = fnirsStatus === 'connected' || fnirsStatus === 'recording';
 
         const map = {
-            disconnected: ['badge--neutral', 'Not connected'],
-            connecting:   ['badge--warning', 'Connecting…'],
-            connected:    ['badge--success', getConnectedLabel(fnirsMode)],
-            recording:    ['badge--success', 'Recording active'],
-            error:        ['badge--danger',  'Connection error'],
+            disconnected: ['badge--neutral', 'status-dot--offline', 'Not connected'],
+            connecting:   ['badge--warning', 'status-dot--idle',    'Connecting…'],
+            connected:    ['badge--success', 'status-dot--active',  getConnectedLabel(fnirsMode)],
+            recording:    ['badge--success', 'status-dot--active',  'Recording active'],
+            error:        ['badge--danger',  'status-dot--error',   'Connection error'],
         };
 
-        const [cls, label] = map[fnirsStatus] ?? map.disconnected;
-        badgeEl.innerHTML = `<span class="badge ${cls}">${label}</span>`;
+        const [cls, dotCls, label] = map[fnirsStatus] ?? map.disconnected;
+        badgeEl.innerHTML = `<span class="badge ${cls}"><span class="status-dot ${dotCls}"></span>${label}</span>`;
 
         if (modeSelect) {
             modeSelect.value    = fnirsMode ?? 'cortivision';
@@ -183,12 +205,15 @@ export function renderSetupPage(mountEl) {
         }
         if (connectBtn) {
             connectBtn.disabled    = fnirsStatus === 'connecting';
-            connectBtn.textContent = isActive ? 'Disconnect' : 'Connect stream';
+            connectBtn.textContent = isActive ? 'Disconnect' : 'Connect';
         }
     };
 
     updateFnirsUI();
+    updateSelectedCount();
     unsubState = stateManager.subscribe(updateFnirsUI);
+
+    document.getElementById('test-list').addEventListener('change', updateSelectedCount);
 
     modeSelect.addEventListener('change', () => {
         const selectedMode = modeSelect.value;
@@ -230,10 +255,12 @@ export function renderSetupPage(mountEl) {
 
     document.getElementById('select-all').addEventListener('click', () => {
         document.querySelectorAll('.test-checkbox').forEach(c => (c.checked = true));
+        updateSelectedCount();
     });
 
     document.getElementById('select-none').addEventListener('click', () => {
         document.querySelectorAll('.test-checkbox').forEach(c => (c.checked = false));
+        updateSelectedCount();
     });
 
     document.getElementById('setup-begin').addEventListener('click', () => {
@@ -246,15 +273,20 @@ export function renderSetupPage(mountEl) {
 
         if (!id) {
             toast('Please enter a Participant ID', 'error');
+            document.getElementById('p-id').focus();
             return;
         }
         if (!/^\d+$/.test(ageRaw) || !Number.isInteger(age) || age < 6 || age > 99) {
             toast('Please enter a valid age between 6 and 99', 'error');
+            document.getElementById('p-age').focus();
             return;
         }
 
         const selected = [...document.querySelectorAll('.test-checkbox:checked')].map(c => c.value);
-        if (!selected.length) { toast('Select at least one test', 'error'); return; }
+        if (!selected.length) {
+            toast('Select at least one test', 'error');
+            return;
+        }
 
         const tests = SETUP_BATTERY
             .filter(t => selected.includes(t.id))
