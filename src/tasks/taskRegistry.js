@@ -29,22 +29,49 @@ function stdRT(arr) {
 }
 
 function splitThirds(arr) {
-    const t = Math.floor(arr.length / 3);
-    return [arr.slice(0, t), arr.slice(t, 2 * t), arr.slice(2 * t)];
+    const n = arr.length;
+    const cut = (i) => Math.floor((i * n) / 3);
+    return [arr.slice(cut(0), cut(1)), arr.slice(cut(1), cut(2)), arr.slice(cut(2), n)];
 }
 
-function clamp(v, min, max) {
-    return Math.min(max, Math.max(min, v));
+export function inverseNormalCdf(p) {
+    const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
+        1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+    const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
+        6.680131188771972e+01, -1.328068155288572e+01];
+    const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
+        -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+    const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00,
+        3.754408661907416e+00];
+    const pLow  = 0.02425;
+    const pHigh = 1 - pLow;
+
+    if (p <= 0 || p >= 1) return NaN;
+
+    if (p < pLow) {
+        const q = Math.sqrt(-2 * Math.log(p));
+        return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+            ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+    }
+    if (p <= pHigh) {
+        const q = p - 0.5;
+        const r = q * q;
+        return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+            (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+    }
+    const q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+        ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
 }
 
-function zScore(p) {
-    const a = [2.515517, 0.802853, 0.010328];
-    const b = [1.432788, 0.189269, 0.001308];
-    const t = Math.sqrt(-2 * Math.log(p <= 0.5 ? p : 1 - p));
-    const num = a[0] + a[1] * t + a[2] * t * t;
-    const den = 1 + b[0] * t + b[1] * t * t + b[2] * t * t * t;
-    const z = t - num / den;
-    return p <= 0.5 ? -z : z;
+export function computeDPrime({ hits, misses, falseAlarms, correctRejections }) {
+    const nTargets    = hits + misses;
+    const nNonTargets = falseAlarms + correctRejections;
+    if (nTargets <= 0 || nNonTargets <= 0) return null;
+
+    const hitRate = (hits + 0.5) / (nTargets + 1);
+    const faRate  = (falseAlarms + 0.5) / (nNonTargets + 1);
+    return inverseNormalCdf(hitRate) - inverseNormalCdf(faRate);
 }
 
 export const TASK_REGISTRY = {
@@ -127,15 +154,19 @@ export const TASK_REGISTRY = {
             const totalNon  = fas.length + crs.length;
             const hr        = totalTarg > 0 ? hits.length / totalTarg : null;
             const far       = totalNon > 0 ? fas.length / totalNon : null;
-            const dp        = (hr !== null && far !== null)
-                ? (zScore(clamp(hr, 0.01, 0.99)) - zScore(clamp(far, 0.01, 0.99))).toFixed(2)
-                : '—';
+            const dpRaw     = computeDPrime({
+                hits:              hits.length,
+                misses:            misses.length,
+                falseAlarms:       fas.length,
+                correctRejections: crs.length,
+            });
+            const dp        = dpRaw === null ? '—' : dpRaw.toFixed(2);
 
             return [
                 { label: 'Hit rate',            value: hr !== null ? `${Math.round(hr * 100)}%` : '—' },
                 { label: 'False alarm rate',    value: far !== null ? `${Math.round(far * 100)}%` : '—' },
                 { label: 'Misses',              value: misses.length },
-                { label: "d′ (sensitivity)",    value: dp, note: 'Higher = better discrimination' },
+                { label: "d′ (sensitivity)",    value: dp, note: 'Log-linear corrected; higher = better discrimination' },
                 { label: 'Mean RT (hits)',      value: DataUtils.formatMs(meanRT(hits)) },
                 { label: 'RT variability (SD)', value: DataUtils.formatMs(stdRT(hits)) },
             ];
