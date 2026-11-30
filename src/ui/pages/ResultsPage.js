@@ -8,6 +8,9 @@ import { stateManager }     from '../../core/StateManager.js';
 import { SessionExporter }  from '../../session/SessionExporter.js';
 import { TASK_REGISTRY }    from '../../tasks/taskRegistry.js';
 
+const SEX_LABELS   = { F: 'Female', M: 'Male' };
+const GROUP_LABELS = { adhd: 'ADHD', control: 'Neurotypical control' };
+
 const HTML_ESCAPE_MAP = {
     '&': '&amp;',
     '<': '&lt;',
@@ -42,6 +45,7 @@ export function renderResultsPage(mountEl) {
 
     const { participant, fnirs, tests } = session;
     const sampleCount = fnirs?.samples?.length ?? 0;
+    const eventCount  = (fnirs?.markers?.length ?? 0) + (session.events?.length ?? 0);
 
     const scoredResults = tests
         .flatMap(t => t.results ?? [])
@@ -59,16 +63,18 @@ export function renderResultsPage(mountEl) {
           <div class="results-participant-info">
             <span class="badge badge--neutral">ID: ${escapeHtml(participant.id)}</span>
             <span class="badge badge--neutral">Age: ${escapeHtml(participant.age)}</span>
-            ${participant.sex ? `<span class="badge badge--neutral">${participant.sex === 'F' ? 'Female' : 'Male'}</span>` : ''}
+            ${participant.sex ? `<span class="badge badge--neutral">${escapeHtml(SEX_LABELS[participant.sex] ?? participant.sex)}</span>` : ''}
             <span class="badge ${participant.group === 'adhd' ? 'badge--warning' : 'badge--info'}">
-              ${participant.group === 'adhd' ? 'ADHD' : 'Neurotypical control'}
+              ${escapeHtml(GROUP_LABELS[participant.group] ?? participant.group ?? 'Unspecified')}
             </span>
+            ${fnirs?.source?.simulated ? '<span class="badge badge--danger">Simulated fNIRS</span>' : ''}
           </div>
         </div>
         <div class="results-export">
           <button class="btn btn--sm" id="exp-json">Export JSON</button>
           <button class="btn btn--sm btn--success" id="exp-csv">Export Behavioral CSV</button>
           <button class="btn btn--sm" id="exp-fnirs" ${sampleCount === 0 ? 'disabled' : ''}>Export fNIRS CSV</button>
+          <button class="btn btn--sm" id="exp-events" ${eventCount === 0 ? 'disabled' : ''}>Export Events CSV</button>
         </div>
       </div>
 
@@ -79,7 +85,7 @@ export function renderResultsPage(mountEl) {
         </div>
         <div class="card stat-block">
           <span class="stat-block__value">${overallAcc}${typeof overallAcc === 'number' ? '%' : ''}</span>
-          <span class="stat-block__label">Overall accuracy</span>
+          <span class="stat-block__label">Pooled accuracy (scored trials)</span>
         </div>
         <div class="card stat-block">
           <span class="stat-block__value">${sampleCount.toLocaleString()}</span>
@@ -116,7 +122,7 @@ export function renderResultsPage(mountEl) {
 
       <div class="card" style="margin-top:var(--space-md);">
         <h3 style="margin-bottom:var(--space-lg);">fNIRS Recording</h3>
-        <div class="grid-3">
+        <div class="results-metrics-grid">
           <div class="stat-block">
             <span class="stat-block__value">${sampleCount.toLocaleString()}</span>
             <span class="stat-block__label">Samples</span>
@@ -129,6 +135,10 @@ export function renderResultsPage(mountEl) {
             <span class="stat-block__value">${typeof fnirs?.duration === 'number' ? (fnirs.duration / 1000).toFixed(1) + ' s' : '—'}</span>
             <span class="stat-block__label">Duration</span>
           </div>
+          <div class="stat-block">
+            <span class="stat-block__value">${fnirs?.quality?.gapCount ?? '—'}</span>
+            <span class="stat-block__label">Signal gaps</span>
+          </div>
         </div>
       </div>
 
@@ -139,5 +149,8 @@ export function renderResultsPage(mountEl) {
     mountEl.querySelector('#exp-csv')?.addEventListener('click', () => SessionExporter.toCSV(session));
     if (sampleCount > 0) {
         mountEl.querySelector('#exp-fnirs')?.addEventListener('click', () => SessionExporter.toFNIRSCSV(session));
+    }
+    if (eventCount > 0) {
+        mountEl.querySelector('#exp-events')?.addEventListener('click', () => SessionExporter.toEventsCSV(session));
     }
 }

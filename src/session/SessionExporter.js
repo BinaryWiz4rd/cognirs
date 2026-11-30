@@ -5,13 +5,16 @@
 
 import { toast } from '../ui/components/Toast.js';
 
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+
 export const SessionExporter = {
 
     toJSON(session) {
         if (!session) return;
         const shortId = _shortId(session.id);
-        const json    = JSON.stringify(session, null, 2);
-        _download(`cognirs_session_${shortId}.json`, [json], 'application/json;charset=utf-8');
+        const indent  = (session.fnirs?.samples?.length ?? 0) > 20000 ? 0 : 2;
+        const json    = JSON.stringify(session, null, indent);
+        _download(`cognirs_session_${shortId}${_simSuffix(session)}.json`, [json], 'application/json;charset=utf-8');
     },
 
     toCSV(session) {
@@ -21,7 +24,7 @@ export const SessionExporter = {
         const chunks = [
             '\uFEFF',
             [
-                'sessionId', 'participantId', 'group', 'sex', 'age',
+                'sessionId', 'participantId', 'group', 'sex', 'age', 'fnirsSimulated',
                 'testId', 'testName', 'variant', 'nLevel', 'trialIndex',
                 'correct', 'reactionTime_ms', 'timedOut',
                 'falseStart', 'itiElapsedMs', 'errors',
@@ -47,6 +50,7 @@ export const SessionExporter = {
                     session.participant?.group ?? '',
                     session.participant?.sex ?? '',
                     session.participant?.age ?? '',
+                    _simFlag(session),
                     testId,
                     name,
                     variant,
@@ -55,7 +59,7 @@ export const SessionExporter = {
                     _bool(r.correct),
                     typeof r.reactionTime === 'number' && Number.isFinite(r.reactionTime)
                         ? +r.reactionTime.toFixed(2)
-                        : -1,
+                        : '',
                     _bool(r.timedOut),
                     _bool(r.falseStart),
                     r.itiElapsedMs ?? '',
@@ -81,7 +85,7 @@ export const SessionExporter = {
         });
 
         _download(
-            `cognirs_behavioral_${shortId}.csv`,
+            `cognirs_behavioral_${shortId}${_simSuffix(session)}.csv`,
             chunks,
             'text/csv;charset=utf-8'
         );
@@ -94,44 +98,66 @@ export const SessionExporter = {
             return;
         }
 
-        const shortId = _shortId(session.id);
-        const markers = session.fnirs?.markers ?? [];
+        const shortId   = _shortId(session.id);
+        const simulated = _simFlag(session);
+        const chunks    = ['\uFEFF', 'relativeTime_ms,deviceTimestamp_ms,channel,hbo,hbr,simulated\n'];
 
-        const events = [
-            ...samples.map(s => ({
-                type: 'sample',
-                t:    typeof s.relativeTime === 'number' ? s.relativeTime : (typeof s.timestamp === 'number' ? s.timestamp : 0),
-                data: s,
-            })),
-            ...markers.map(m => ({
-                type: 'marker',
-                t:    typeof m.relativeTime === 'number' ? m.relativeTime : 0,
-                data: m,
-            })),
-        ].sort((a, b) => a.t - b.t);
-
-        const chunks = [
-            '\uFEFF',
-            'relativeTime_ms,deviceTimestamp_ms,channel,hbo,hbr\n',
-        ];
-
-        for (let i = 0; i < events.length; i++) {
-            const ev = events[i];
-            if (ev.type === 'sample') {
-                const s = ev.data;
-                chunks.push(
-                    `${_num(ev.t, 3)},${s.deviceTimestamp ?? ''},${s.channel ?? ''},${_num(s.hbo, 6)},${_num(s.hbr, 6)}\n`
-                );
-            } else {
-                const m = ev.data;
-                chunks.push(
-                    `# MARKER,${_escapeCSV(m.type)},${_num(ev.t, 3)},${_escapeCSV(JSON.stringify(m.payload ?? ''))}\n`
-                );
+        const BATCH = 2000;
+        for (let start = 0; start < samples.length; start += BATCH) {
+            const end  = Math.min(start + BATCH, samples.length);
+            const rows = new Array(end - start);
+            for (let i = start; i < end; i++) {
+                const s = samples[i];
+                const t = typeof s.relativeTime === 'number'
+                    ? s.relativeTime
+                    : (typeof s.timestamp === 'number' ? s.timestamp : null);
+                rows[i - start] =
+                    `${_num(t, 3)},${s.deviceTimestamp ?? ''},${s.channel ?? ''},${_num(s.hbo, 6)},${_num(s.hbr, 6)},${simulated}`;
             }
+            chunks.push(rows.join('\n') + '\n');
         }
 
         _download(
-            `cognirs_fnirs_${shortId}.csv`,
+            `cognirs_fnirs_${shortId}${_simSuffix(session)}.csv`,
+            chunks,
+            'text/csv;charset=utf-8'
+        );
+    },
+
+    toEventsCSV(session) {
+        const markers = session?.fnirs?.markers ?? [];
+        const events  = session?.events ?? [];
+        if (!markers.length && !events.length) {
+            toast('No event markers recorded in this session', 'warning');
+            return;
+        }
+
+        const shortId = _shortId(session.id);
+        const chunks  = ['\uFEFF', 'source,type,relativeTime_ms,label,payload_json\n'];
+
+        markers.forEach((m) => {
+            chunks.push([
+                'fnirs_marker',
+                m.type,
+                _num(m.relativeTime, 3),
+                m.payload?.label ?? '',
+                JSON.stringify(m.payload ?? {}),
+            ].map(_escapeCSV).join(',') + '\n');
+        });
+
+        events.forEach((e) => {
+            const { type, atMs, wallTime, ...rest } = e;
+            chunks.push([
+                'session_event',
+                type,
+                _num(atMs, 3),
+                '',
+                JSON.stringify({ wallTime, ...rest }),
+            ].map(_escapeCSV).join(',') + '\n');
+        });
+
+        _download(
+            `cognirs_events_${shortId}${_simSuffix(session)}.csv`,
             chunks,
             'text/csv;charset=utf-8'
         );
@@ -145,6 +171,16 @@ function _shortId(id) {
 function _num(val, decimals) {
     if (typeof val !== 'number' || !Number.isFinite(val)) return '';
     return val.toFixed(decimals);
+}
+
+function _simFlag(session) {
+    const simulated = session?.fnirs?.source?.simulated;
+    if (simulated === undefined || simulated === null) return '';
+    return simulated ? 1 : 0;
+}
+
+function _simSuffix(session) {
+    return session?.fnirs?.source?.simulated ? '_SIMULATED' : '';
 }
 
 function _resolveNLevel(testEntry, trial) {
@@ -192,7 +228,10 @@ function _bool(val) {
 }
 
 function _escapeCSV(val) {
-    const str = String(val ?? '');
+    let str = String(val ?? '');
+    if (typeof val === 'string' && FORMULA_PREFIX.test(str)) {
+        str = `'${str}`;
+    }
     if (/[",\n\r]/.test(str)) {
         return `"${str.replace(/"/g, '""')}"`;
     }
@@ -203,6 +242,8 @@ function _download(filename, blobParts, mimeType) {
     const blob = new Blob(blobParts, { type: mimeType });
     const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
+    document.body.appendChild(a);
     a.click();
+    a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
