@@ -9,6 +9,8 @@ import { createLogger }    from './core/Logger.js';
 
 const log = createLogger('App');
 
+const teardowns = [];
+
 function init() {
     log.info('COGNIRS initializing…');
 
@@ -19,10 +21,17 @@ function init() {
 
     if (headerMount)    renderHeader(headerMount);
     if (statusBarMount) renderStatusBar(statusBarMount);
-    if (toastMount)     initToasts(toastMount);
-    if (pageMount)      initRouter(pageMount);
+    if (toastMount)     teardowns.push(initToasts(toastMount));
+    if (pageMount)      teardowns.push(initRouter(pageMount));
 
     log.info('COGNIRS ready');
 }
 
 document.addEventListener('DOMContentLoaded', init);
+
+if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+        document.removeEventListener('DOMContentLoaded', init);
+        teardowns.splice(0).forEach((fn) => { if (typeof fn === 'function') fn(); });
+    });
+}

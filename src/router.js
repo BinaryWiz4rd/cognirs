@@ -12,29 +12,45 @@ const ROUTES = {
     test:    (el) => { el.innerHTML = '<div class="test-runner anim-fade-in"></div>'; },
 };
 
+let activeTeardown = null;
+
 export function initRouter(mountEl) {
-    let currentRoute = null;
+    if (activeTeardown) activeTeardown();
+
+    let pageCleanup = null;
+
+    const runPageCleanup = () => {
+        if (typeof pageCleanup === 'function') {
+            try { pageCleanup(); } catch (err) { console.error('[Router] page cleanup failed', err); }
+        }
+        pageCleanup = null;
+    };
 
     const navigate = (page) => {
-        if (currentRoute === 'test' && page !== 'test' && sessionManager.isActive()) {
-            const confirmed = window.confirm('Abort the active session? Recorded data will be lost.');
-            if (!confirmed) return;
+        if (page !== 'test' && sessionManager.isActive()) {
             sessionManager.abort();
         }
 
-        currentRoute = page;
+        runPageCleanup();
+
         stateManager.setState({ currentPage: page });
         const renderer = ROUTES[page] ?? ROUTES.home;
         mountEl.innerHTML = '';
-        renderer(mountEl);
+        const cleanup = renderer(mountEl);
+        pageCleanup = typeof cleanup === 'function' ? cleanup : null;
     };
 
-    eventBus.on(EVENTS.NAVIGATE, (page) => navigate(page));
-
-    eventBus.on(EVENTS.SESSION_ENDED, () => {
-        currentRoute = 'results';
-        navigate('results');
-    });
+    const offNavigate = eventBus.on(EVENTS.NAVIGATE, (page) => navigate(page));
+    const offEnded    = eventBus.on(EVENTS.SESSION_ENDED, () => navigate('results'));
 
     navigate('home');
+
+    activeTeardown = () => {
+        offNavigate();
+        offEnded();
+        runPageCleanup();
+        activeTeardown = null;
+    };
+
+    return activeTeardown;
 }

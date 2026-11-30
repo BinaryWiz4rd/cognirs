@@ -1,16 +1,11 @@
-/**
- * Handles the full session lifecycle.
- * Stores raw results per test (not pre-summarised),
- * so ResultsPage can compute any metrics it needs.
- */
-
 import { eventBus, EVENTS } from '../core/EventBus.js';
 import { stateManager }     from '../core/StateManager.js';
 import { fnirsDevice }      from '../fnirs/FNIRSDevice.js';
 import { createLogger }     from '../core/Logger.js';
 
-const log         = createLogger('SessionManager');
-const STORAGE_KEY = 'cognirs:last_session';
+const log            = createLogger('SessionManager');
+const STORAGE_KEY    = 'cognirs:last_session';
+const SCHEMA_VERSION = 2;
 
 function generateSessionId() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -23,22 +18,35 @@ function generateSessionId() {
     });
 }
 
+function captureEnvironment() {
+    if (typeof window === 'undefined') return null;
+    return {
+        userAgent: navigator.userAgent,
+        language:  navigator.language,
+        timezone:  Intl.DateTimeFormat().resolvedOptions().timeZone,
+        screen: {
+            width:            window.screen?.width ?? null,
+            height:           window.screen?.height ?? null,
+            devicePixelRatio: window.devicePixelRatio ?? null,
+        },
+    };
+}
+
+function lightweightCopy(session) {
+    return {
+        ...session,
+        fnirs: session.fnirs
+            ? { ...session.fnirs, samples: [], markers: [], truncatedOnReload: true }
+            : null,
+    };
+}
+
 function persistSession(session) {
     if (!session || typeof sessionStorage === 'undefined') return;
     try {
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(lightweightCopy(session)));
     } catch {
-        try {
-            const lightweight = {
-                ...session,
-                fnirs: session.fnirs
-                    ? { ...session.fnirs, samples: [], truncatedOnReload: true }
-                    : null,
-            };
-            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(lightweight));
-        } catch {
-            // Ignore storage quota restrictions
-        }
+        // Ignore storage quota restrictions
     }
 }
 
@@ -61,13 +69,15 @@ function loadPersistedSession() {
 
 class SessionManager {
     constructor() {
-        this._session             = loadPersistedSession();
-        this._testQueue           = [];
-        this._currentTest         = null;
-        this._container           = null;
-        this._unsubTest           = null;
-        this._nextTestTimer       = null;
-        this._beforeUnloadHandler = null;
+        this._session       = loadPersistedSession();
+        this._testQueue     = [];
+        this._currentTest   = null;
+        this._container     = null;
+        this._unsubTest     = null;
+        this._nextTestTimer = null;
+        this._guardCleanups = [];
+        this._startPerf     = null;
+        this._lastAborted   = null;
 
         if (this._session) {
             stateManager.setState({
@@ -76,22 +86,8 @@ class SessionManager {
             });
             log.info('Restored previous session from storage', this._session.id);
         }
-
-        eventBus.on(EVENTS.NAVIGATE, (page) => {
-            if (page !== 'test' && this.isActive()) {
-                log.warn(`Navigated to "${page}" during active session — aborting running session`);
-                this.abort();
-            }
-        });
     }
 
-    /**
-     * Begin a session.
-     * @param {Object} opts
-     * @param {Object}      opts.participant — participant metadata
-     * @param {BaseTest[]}  opts.tests       — ordered array of test instances
-     * @param {HTMLElement} opts.container   — DOM element to mount tests into
-     */
     begin({ participant, tests, container }) {
         if (!Array.isArray(tests) || !tests.length) {
             log.warn('Attempted to start session with an empty test battery');
@@ -105,24 +101,48 @@ class SessionManager {
         clearTimeout(this._nextTestTimer);
         this._nextTestTimer = null;
 
+        const health = fnirsDevice.getSignalHealth();
+
+        this._startPerf = performance.now();
         this._session = {
-            id:          generateSessionId(),
-            startTime:   new Date().toISOString(),
-            endTime:     null,
+            schemaVersion:  SCHEMA_VERSION,
+            id:             generateSessionId(),
+            startTime:      new Date().toISOString(),
+            endTime:        null,
             participant,
-            tests:       [],   // { testId, name, config, results }[]
-            fnirs:       null,
+            environment:    captureEnvironment(),
+            battery:        tests.map((t) => ({ id: t.id, name: t.name, config: { ...t.config } })),
+            fnirsPreflight: {
+                connected:     health.connected,
+                simulated:     health.simulated,
+                streaming:     health.streaming,
+                lastDataAgeMs: health.lastDataAgeMs,
+            },
+            events:         [],
+            tests:          [],
+            fnirs:          null,
         };
 
         this._testQueue = [...tests];
         this._container = container;
 
-        this._attachBeforeUnloadGuard();
+        this._attachGuards();
         persistSession(this._session);
         stateManager.setState({ participant, session: this._session, currentTest: null });
         fnirsDevice.startRecording();
         eventBus.emit(EVENTS.SESSION_STARTED, this._session);
         log.info('Session started', this._session.id);
+
+        if (!health.streaming) {
+            this._recordEvent('NO_FNIRS_SIGNAL_AT_START');
+            eventBus.emit(EVENTS.TOAST, {
+                message:  'No fNIRS samples are streaming. This session will contain behavioral data only.',
+                type:     'warning',
+                duration: 6000,
+            });
+        } else if (health.simulated) {
+            this._recordEvent('SIMULATED_FNIRS_SOURCE');
+        }
 
         this._runNextTest();
     }
@@ -135,7 +155,7 @@ class SessionManager {
         if (!this.isActive()) return;
 
         log.warn('Aborting active session', this._session.id);
-        this._detachBeforeUnloadGuard();
+        this._detachGuards();
         clearTimeout(this._nextTestTimer);
         this._nextTestTimer = null;
 
@@ -153,11 +173,19 @@ class SessionManager {
             this._currentTest = null;
         }
 
+        let recording = null;
         try {
-            fnirsDevice.stopRecording();
+            recording = fnirsDevice.stopRecording();
         } catch (err) {
             log.error('Error stopping fNIRS recording during abort', err);
         }
+
+        this._lastAborted = {
+            ...this._session,
+            endTime: new Date().toISOString(),
+            aborted: true,
+            fnirs:   recording,
+        };
 
         this._testQueue = [];
         this._container = null;
@@ -168,24 +196,65 @@ class SessionManager {
             // Ignore storage restrictions
         }
         stateManager.setState({ session: null, currentTest: null });
+        eventBus.emit(EVENTS.SESSION_ABORTED, { session: this._lastAborted });
     }
 
-    _attachBeforeUnloadGuard() {
-        this._detachBeforeUnloadGuard();
+    _recordEvent(type, detail = {}) {
+        if (!this._session) return;
+        this._session.events.push({
+            type,
+            atMs:     +(performance.now() - this._startPerf).toFixed(3),
+            wallTime: new Date().toISOString(),
+            ...detail,
+        });
+    }
+
+    _attachGuards() {
+        this._detachGuards();
         if (typeof window === 'undefined') return;
-        this._beforeUnloadHandler = (e) => {
+
+        const beforeUnload = (e) => {
             if (!this.isActive()) return;
             e.preventDefault();
             e.returnValue = '';
         };
-        window.addEventListener('beforeunload', this._beforeUnloadHandler);
+        window.addEventListener('beforeunload', beforeUnload);
+        this._guardCleanups.push(() => window.removeEventListener('beforeunload', beforeUnload));
+
+        const onVisibility = () => {
+            if (!this.isActive()) return;
+            const label = document.hidden ? 'TAB_HIDDEN' : 'TAB_VISIBLE';
+            this._recordEvent(label);
+            fnirsDevice.recorder.addManualMarker(label);
+            if (document.hidden) {
+                log.warn('Tab hidden during active session; timer precision is not guaranteed');
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+        this._guardCleanups.push(() => document.removeEventListener('visibilitychange', onVisibility));
+
+        this._guardCleanups.push(
+            eventBus.on(EVENTS.FNIRS_SIGNAL_LOST, ({ silentMs }) => {
+                this._recordEvent('FNIRS_SIGNAL_LOST', { silentMs });
+                eventBus.emit(EVENTS.TOAST, {
+                    message:  'fNIRS signal lost. Check the cap and the bridge connection.',
+                    type:     'error',
+                    duration: 6000,
+                });
+            }),
+            eventBus.on(EVENTS.FNIRS_SIGNAL_RESTORED, () => {
+                this._recordEvent('FNIRS_SIGNAL_RESTORED');
+                eventBus.emit(EVENTS.TOAST, { message: 'fNIRS signal restored', type: 'success' });
+            }),
+            eventBus.on(EVENTS.FNIRS_STREAM_INTERRUPTED, ({ code }) => {
+                this._recordEvent('FNIRS_STREAM_INTERRUPTED', { code: code ?? null });
+            }),
+        );
     }
 
-    _detachBeforeUnloadGuard() {
-        if (this._beforeUnloadHandler && typeof window !== 'undefined') {
-            window.removeEventListener('beforeunload', this._beforeUnloadHandler);
-        }
-        this._beforeUnloadHandler = null;
+    _detachGuards() {
+        this._guardCleanups.forEach((fn) => fn());
+        this._guardCleanups = [];
     }
 
     _runNextTest() {
@@ -245,7 +314,7 @@ class SessionManager {
     }
 
     _end() {
-        this._detachBeforeUnloadGuard();
+        this._detachGuards();
         clearTimeout(this._nextTestTimer);
         this._nextTestTimer = null;
         if (this._unsubTest) {
@@ -266,6 +335,10 @@ class SessionManager {
 
     getSession() {
         return this._session;
+    }
+
+    getAbortedSession() {
+        return this._lastAborted;
     }
 }
 
