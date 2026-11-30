@@ -1,9 +1,10 @@
 /**
  * Hardware abstraction for WebSerial fNIRS devices with a built-in 50 Hz simulator.
- * Anchors incoming sample frames to the monotonic performance.now() clock.
+ * Maps device timestamps to the monotonic performance.now() clock via ClockMapper.
  */
 
 import { FNIRSParser }  from './FNIRSParser.js';
+import { ClockMapper }  from './ClockMapper.js';
 import { createLogger } from '../core/Logger.js';
 
 const log = createLogger('FNIRSAdapter');
@@ -14,30 +15,46 @@ const NUM_CHANNELS       = 8;
 
 export class FNIRSAdapter {
     constructor() {
-        this._port        = null;
-        this._reader      = null;
-        this._parser      = new FNIRSParser();
-        this._onData      = null;
-        this._onError     = null;
-        this._onClose     = null;
-        this._isConnected = false;
-        this._isSimulated = false;
-        this._simTimer    = null;
-        this._simTime     = 0;
+        this._port            = null;
+        this._reader          = null;
+        this._parser          = new FNIRSParser();
+        this._onData          = null;
+        this._onError         = null;
+        this._onClose         = null;
+        this._isConnected     = false;
+        this._isSimulated     = false;
+        this._simTimer        = null;
+        this._simTime         = 0;
+        this._readLoopPromise = null;
+        this._clock           = new ClockMapper();
+        this._lastDataAt      = null;
+        this._baudRate        = null;
     }
 
     get isConnected() { return this._isConnected; }
     get isSimulated() { return this._isSimulated; }
+    get lastDataAt()  { return this._lastDataAt; }
+
+    get descriptor() {
+        return {
+            transport: this._isSimulated ? 'simulator' : 'webserial',
+            baudRate:  this._baudRate,
+            simulated: this._isSimulated,
+        };
+    }
 
     async connect({ baudRate = 115200, simulate = false, onData, onError, onClose } = {}) {
         if (this._isConnected || this._simTimer || this._port) {
             await this.disconnect();
         }
 
-        this._onData  = onData;
-        this._onError = onError;
-        this._onClose = onClose;
-        this._parser  = new FNIRSParser();
+        this._onData     = onData;
+        this._onError    = onError;
+        this._onClose    = onClose;
+        this._parser     = new FNIRSParser();
+        this._baudRate   = simulate ? null : baudRate;
+        this._lastDataAt = null;
+        this._clock.reset();
 
         if (simulate) {
             return this._startSimulation();
@@ -53,16 +70,18 @@ export class FNIRSAdapter {
             this._port = await navigator.serial.requestPort();
             await this._port.open({ baudRate });
 
-            this._isConnected = true;
-            this._isSimulated = false;
-            this._readLoop();
+            this._isConnected     = true;
+            this._isSimulated     = false;
+            this._readLoopPromise = this._readLoop();
 
             log.info(`Connected to fNIRS device via WebSerial (baudRate=${baudRate})`);
             return { success: true, simulated: false };
         } catch (err) {
-            this._port        = null;
-            this._isConnected = false;
-            this._isSimulated = false;
+            this._port            = null;
+            this._isConnected     = false;
+            this._isSimulated     = false;
+            this._baudRate        = null;
+            this._readLoopPromise = null;
             log.error('WebSerial connection failed or was cancelled', err);
             throw err;
         }
@@ -78,10 +97,15 @@ export class FNIRSAdapter {
             this._simTimer = null;
         }
 
-        if (this._reader) {
-            try { await this._reader.cancel(); } catch { /* ignore cancellation errors */ }
-            try { this._reader.releaseLock(); } catch { /* ignore lock release errors */ }
-            this._reader = null;
+        const reader = this._reader;
+        const loop   = this._readLoopPromise;
+        this._readLoopPromise = null;
+
+        if (reader) {
+            try { await reader.cancel(); } catch { /* ignore cancellation errors */ }
+        }
+        if (loop) {
+            try { await loop; } catch { /* ignore loop errors */ }
         }
 
         if (this._port) {
@@ -89,8 +113,11 @@ export class FNIRSAdapter {
             this._port = null;
         }
 
-        this._simTime = 0;
-        this._parser  = new FNIRSParser();
+        this._simTime    = 0;
+        this._baudRate   = null;
+        this._lastDataAt = null;
+        this._parser     = new FNIRSParser();
+        this._clock.reset();
 
         if (wasConnected) {
             log.info('fNIRS adapter disconnected');
@@ -109,13 +136,25 @@ export class FNIRSAdapter {
                 if (!value || value.byteLength === 0) continue;
 
                 const receivedAt = performance.now();
-                const samples    = this._parser.feed(value).map(sample => ({
+                const parsed     = this._parser.feed(value);
+                if (parsed.length === 0) continue;
+
+                let maxDeviceTs = -Infinity;
+                for (const sample of parsed) {
+                    if (sample.timestamp > maxDeviceTs) maxDeviceTs = sample.timestamp;
+                }
+                this._clock.observe(maxDeviceTs, receivedAt);
+
+                const samples = parsed.map(sample => ({
                     ...sample,
-                    receivedAt,
+                    receivedAt: this._clock.map(sample.timestamp, receivedAt),
                 }));
 
-                if (samples.length > 0) {
+                this._lastDataAt = receivedAt;
+                try {
                     this._onData?.(samples);
+                } catch (handlerErr) {
+                    log.error('fNIRS data handler threw', handlerErr);
                 }
             }
         } catch (err) {
@@ -142,7 +181,12 @@ export class FNIRSAdapter {
         this._simTimer = setInterval(() => {
             if (!this._isConnected) return;
             const samples = this._generateSimSamples();
-            this._onData?.(samples);
+            this._lastDataAt = samples[0]?.receivedAt ?? performance.now();
+            try {
+                this._onData?.(samples);
+            } catch (handlerErr) {
+                log.error('fNIRS data handler threw', handlerErr);
+            }
         }, SIM_INTERVAL_MS);
 
         log.info('fNIRS 50 Hz simulation stream started');

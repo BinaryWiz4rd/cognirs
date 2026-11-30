@@ -1,14 +1,27 @@
-/**
- * WebSocket client adapter for Cortivision PHOTON Cap / CortiView 2 real-time streams.
- * Captures monotonic arrival timestamps (performance.now()) and preserves exact
- * inter-sample spacing across batched WebSocket frames.
- */
-
 import { createLogger } from '../core/Logger.js';
+import { ClockMapper }  from './ClockMapper.js';
 
 const log = createLogger('CortivisionAdapter');
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 5000;
+
+function toFiniteNumber(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value === 'string' && value.trim() !== '') {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+}
+
+function toChannelIndex(value) {
+    const parsed = toFiniteNumber(value);
+    return parsed !== null && Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function emptyStats() {
+    return { batches: 0, framesAccepted: 0, framesDropped: 0, malformedMessages: 0 };
+}
 
 export class CortivisionAdapter {
     constructor() {
@@ -18,14 +31,28 @@ export class CortivisionAdapter {
         this._onClose         = null;
         this._isConnected     = false;
         this._url             = null;
-        this._streamOffsetMs  = null;
-        this._lastReceivedAt  = -Infinity;
+        this._lastUrl         = null;
         this._connectTimeout  = null;
+        this._pendingReject   = null;
+        this._remoteSimulated = false;
+        this._lastDataAt      = null;
+        this._clock           = new ClockMapper();
+        this._stats           = emptyStats();
     }
 
     get isConnected() { return this._isConnected; }
-    get isSimulated() { return false; }
+    get isSimulated() { return this._remoteSimulated; }
     get deviceUrl()   { return this._url; }
+    get lastDataAt()  { return this._lastDataAt; }
+    get stats()       { return { ...this._stats }; }
+
+    get descriptor() {
+        return {
+            transport: 'websocket',
+            url:       this._url ?? this._lastUrl,
+            simulated: this._remoteSimulated,
+        };
+    }
 
     async connect({
         url = 'ws://127.0.0.1:5732',
@@ -38,12 +65,15 @@ export class CortivisionAdapter {
             await this.disconnect();
         }
 
-        this._onData         = onData;
-        this._onError        = onError;
-        this._onClose        = onClose;
-        this._url            = url;
-        this._streamOffsetMs = null;
-        this._lastReceivedAt = -Infinity;
+        this._onData          = onData;
+        this._onError         = onError;
+        this._onClose         = onClose;
+        this._url             = url;
+        this._lastUrl         = url;
+        this._remoteSimulated = false;
+        this._lastDataAt      = null;
+        this._stats           = emptyStats();
+        this._clock.reset();
 
         log.info(`Connecting to Cortivision real-time stream at ${url}...`);
 
@@ -54,6 +84,7 @@ export class CortivisionAdapter {
             const settleReject = (err) => {
                 if (settled) return;
                 settled = true;
+                this._pendingReject = null;
                 this._clearConnectTimeout();
                 if (this._ws === ws) {
                     this._cleanup();
@@ -71,6 +102,8 @@ export class CortivisionAdapter {
                 return;
             }
 
+            this._pendingReject = settleReject;
+
             this._connectTimeout = setTimeout(() => {
                 log.error(`Cortivision connection timed out after ${timeoutMs} ms`);
                 try { ws.close(); } catch { /* ignore */ }
@@ -78,8 +111,9 @@ export class CortivisionAdapter {
             }, timeoutMs);
 
             ws.onopen = () => {
-                if (this._ws !== ws) return;
+                if (this._ws !== ws || settled) return;
                 settled = true;
+                this._pendingReject = null;
                 this._clearConnectTimeout();
                 this._isConnected = true;
                 log.info('Successfully connected to Cortivision stream channel');
@@ -121,8 +155,14 @@ export class CortivisionAdapter {
 
     async disconnect() {
         this._clearConnectTimeout();
-        const ws = this._ws;
+        const ws      = this._ws;
+        const pending = this._pendingReject;
+        this._pendingReject = null;
         this._cleanup();
+
+        if (pending) {
+            pending(new Error('Connection attempt cancelled'));
+        }
 
         if (ws) {
             log.info('Disconnecting Cortivision stream active channel...');
@@ -132,88 +172,83 @@ export class CortivisionAdapter {
         }
     }
 
+    _extractItems(data) {
+        if (Array.isArray(data)) return data;
+        if (data && typeof data === 'object') {
+            return Array.isArray(data.samples) ? data.samples : [data];
+        }
+        return [];
+    }
+
     _processIncomingStream(rawData) {
+        const batchReceivedAt = performance.now();
+
+        let data;
         try {
-            const batchReceivedAt = performance.now();
-            const data            = JSON.parse(rawData);
-            let rawItems          = [];
-
-            if (Array.isArray(data)) {
-                rawItems = data;
-            } else if (data && typeof data === 'object') {
-                rawItems = Array.isArray(data.samples) ? data.samples : [data];
-            }
-
-            const validTs = rawItems
-                .map(item => (item?.timestamp !== undefined ? Number(item.timestamp) : NaN))
-                .filter(ts => Number.isFinite(ts));
-
-            if (validTs.length > 0) {
-                const maxDeviceTs     = Math.max(...validTs);
-                const candidateOffset = batchReceivedAt - maxDeviceTs;
-
-                if (
-                    this._streamOffsetMs === null ||
-                    Math.abs(candidateOffset - this._streamOffsetMs) > 1000
-                ) {
-                    this._streamOffsetMs = candidateOffset;
-                } else {
-                    // Exponential moving average filters jitter while tracking gradual clock drift
-                    this._streamOffsetMs = 0.9 * this._streamOffsetMs + 0.1 * candidateOffset;
-                }
-            }
-
-            let batchMaxPerf = this._lastReceivedAt;
-
-            const normalizedSamples = rawItems
-                .map(item => {
-                    const sample = this._normalizeFrame(item, batchReceivedAt);
-                    if (sample && sample.receivedAt > batchMaxPerf) {
-                        batchMaxPerf = sample.receivedAt;
-                    }
-                    return sample;
-                })
-                .filter(Boolean);
-
-            this._lastReceivedAt = batchMaxPerf;
-
-            if (normalizedSamples.length > 0) {
-                this._onData?.(normalizedSamples);
-            }
+            data = JSON.parse(rawData);
         } catch (err) {
-            log.debug('Skipping non-fNIRS or malformed metadata message packet', err);
+            this._stats.malformedMessages++;
+            log.debug('Skipping malformed stream message', err);
+            return;
+        }
+
+        const rawItems = this._extractItems(data);
+
+        let maxDeviceTs = -Infinity;
+        for (const item of rawItems) {
+            const ts = toFiniteNumber(item?.timestamp);
+            if (ts !== null && ts > maxDeviceTs) maxDeviceTs = ts;
+        }
+        if (Number.isFinite(maxDeviceTs)) {
+            this._clock.observe(maxDeviceTs, batchReceivedAt);
+        }
+
+        const samples = [];
+        for (const item of rawItems) {
+            const sample = this._normalizeFrame(item, batchReceivedAt);
+            if (sample) {
+                samples.push(sample);
+            } else {
+                this._stats.framesDropped++;
+            }
+        }
+
+        this._stats.batches++;
+        this._stats.framesAccepted += samples.length;
+
+        if (samples.length === 0) return;
+
+        this._lastDataAt = batchReceivedAt;
+
+        try {
+            this._onData?.(samples);
+        } catch (err) {
+            log.error('fNIRS data handler threw', err);
         }
     }
 
     _normalizeFrame(item, batchReceivedAt = performance.now()) {
         if (!item || typeof item !== 'object') return null;
 
-        const rawTs      = item.timestamp !== undefined ? Number(item.timestamp) : null;
-        const hasValidTs = rawTs !== null && Number.isFinite(rawTs);
-        const ch         = item.channel ?? item.channelIndex ?? 0;
+        const rawHbo = item.hbo !== undefined ? item.hbo : item.oxy;
+        const rawHbr = item.hbr !== undefined ? item.hbr : item.deoxy;
 
-        const rawHbo = item.hbo !== undefined ? item.hbo : (item.oxy !== undefined ? item.oxy : null);
-        const rawHbr = item.hbr !== undefined ? item.hbr : (item.deoxy !== undefined ? item.deoxy : null);
+        const hbo     = toFiniteNumber(rawHbo);
+        const hbr     = toFiniteNumber(rawHbr);
+        const channel = toChannelIndex(item.channel ?? item.channelIndex);
 
-        if (rawHbo === null || rawHbr === null) return null;
+        if (hbo === null || hbr === null || channel === null) return null;
 
-        const hbo     = Number(rawHbo);
-        const hbr     = Number(rawHbr);
-        const channel = parseInt(ch, 10);
-
-        if (!Number.isFinite(hbo) || !Number.isFinite(hbr) || !Number.isInteger(channel)) {
-            return null;
+        if (item.simulated === true) {
+            this._remoteSimulated = true;
         }
 
-        const estimatedPerf = (hasValidTs && this._streamOffsetMs !== null)
-            ? rawTs + this._streamOffsetMs
-            : batchReceivedAt;
-
-        const receivedAt = Math.max(estimatedPerf, this._lastReceivedAt);
+        const rawTs      = toFiniteNumber(item.timestamp);
+        const hasValidTs = rawTs !== null;
 
         return {
             timestamp:  hasValidTs ? +rawTs.toFixed(3) : Math.round(batchReceivedAt),
-            receivedAt,
+            receivedAt: this._clock.map(rawTs, batchReceivedAt),
             channel,
             hbo,
             hbr,
@@ -229,10 +264,9 @@ export class CortivisionAdapter {
 
     _cleanup() {
         this._clearConnectTimeout();
-        this._ws             = null;
-        this._isConnected    = false;
-        this._url            = null;
-        this._streamOffsetMs = null;
-        this._lastReceivedAt = -Infinity;
+        this._ws          = null;
+        this._isConnected = false;
+        this._url         = null;
+        this._clock.reset();
     }
 }
