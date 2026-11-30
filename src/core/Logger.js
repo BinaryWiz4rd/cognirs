@@ -1,5 +1,8 @@
 const LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3 };
-const CURRENT_LEVEL = LOG_LEVELS.DEBUG;
+const MAX_ENTRIES = 500;
+
+const IS_PRODUCTION = typeof import.meta !== 'undefined' && Boolean(import.meta.env?.PROD);
+const CURRENT_LEVEL = IS_PRODUCTION ? LOG_LEVELS.WARN : LOG_LEVELS.DEBUG;
 
 class Logger {
     constructor(namespace) {
@@ -20,6 +23,9 @@ class Logger {
         };
 
         this._entries.push(entry);
+        if (this._entries.length > MAX_ENTRIES) {
+            this._entries.splice(0, this._entries.length - MAX_ENTRIES);
+        }
 
         const prefix = `[COGNIRS:${this._namespace}] [${level}]`;
         const style = {

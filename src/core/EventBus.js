@@ -3,12 +3,6 @@ class EventBus {
         this._listeners = new Map();
     }
 
-    /**
-     * subscribe to an event
-     * @param {string} event
-     * @param {Function} callback
-     * @returns {Function} unsubscribe function
-     */
     on(event, callback) {
         if (!this._listeners.has(event)) {
             this._listeners.set(event, new Set());
@@ -18,32 +12,33 @@ class EventBus {
         return () => this.off(event, callback);
     }
 
-    /**
-     * subscribe once
-     * @param {string} event
-     * @param {Function} callback
-     * @returns {Function} unsubscribe function
-     */
     once(event, callback) {
         const wrapper = (...args) => {
             this.off(event, wrapper);
             callback(...args);
         };
+        wrapper.original = callback;
         return this.on(event, wrapper);
     }
 
-    /**
-     * unsubscribe
-     * @param {string} event
-     * @param {Function} callback
-     */
     off(event, callback) {
-        this._listeners.get(event)?.delete(callback);
+        const set = this._listeners.get(event);
+        if (!set) return;
+        if (set.delete(callback)) return;
+        for (const listener of set) {
+            if (listener.original === callback) {
+                set.delete(listener);
+                return;
+            }
+        }
     }
 
     emit(event, payload) {
-        const listeners = [...(this._listeners.get(event) ?? [])];
-        listeners.forEach(cb => {
+        const set = this._listeners.get(event);
+        if (!set || set.size === 0) return;
+
+        [...set].forEach(cb => {
+            if (!set.has(cb)) return;
             try {
                 cb(payload);
             } catch (err) {
@@ -52,10 +47,10 @@ class EventBus {
         });
     }
 
-    /**
-     * remove all listeners for an event or all events.
-     * @param {string} [event]
-     */
+    listenerCount(event) {
+        return this._listeners.get(event)?.size ?? 0;
+    }
+
     clear(event) {
         if (event) {
             this._listeners.delete(event);
@@ -71,6 +66,8 @@ export const EVENTS = Object.freeze({
     FNIRS_CONNECTED:          'fnirs:connected',
     FNIRS_DISCONNECTED:       'fnirs:disconnected',
     FNIRS_STREAM_INTERRUPTED: 'fnirs:stream:interrupted',
+    FNIRS_SIGNAL_LOST:        'fnirs:signal:lost',
+    FNIRS_SIGNAL_RESTORED:    'fnirs:signal:restored',
     FNIRS_DATA:               'fnirs:data',
     FNIRS_ERROR:              'fnirs:error',
     FNIRS_RECORDING_START:    'fnirs:recording:start',
@@ -78,6 +75,7 @@ export const EVENTS = Object.freeze({
 
     SESSION_STARTED:          'session:started',
     SESSION_ENDED:            'session:ended',
+    SESSION_ABORTED:          'session:aborted',
     SESSION_PAUSED:           'session:paused',
 
     TEST_STARTED:             'test:started',

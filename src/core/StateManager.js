@@ -19,6 +19,9 @@ class StateManager {
     }
 
     setState(patch) {
+        const keys = Object.keys(patch ?? {});
+        if (keys.every((key) => Object.is(this._state[key], patch[key]))) return;
+
         const prev = { ...this._state };
         this._state = { ...this._state, ...patch };
         this._notify(prev, this._state);
@@ -26,7 +29,11 @@ class StateManager {
 
     subscribe(callback) {
         this._subscribers.add(callback);
-        return () => this._subscribers.delete(callback);
+        return () => this.unsubscribe(callback);
+    }
+
+    unsubscribe(callback) {
+        return this._subscribers.delete(callback);
     }
 
     reset() {
@@ -36,7 +43,8 @@ class StateManager {
     }
 
     _notify(prev, next) {
-        this._subscribers.forEach(cb => {
+        [...this._subscribers].forEach(cb => {
+            if (!this._subscribers.has(cb)) return;
             try { cb(next, prev); } catch (e) { console.error('[StateManager]', e); }
         });
     }

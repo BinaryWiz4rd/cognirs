@@ -2,12 +2,25 @@ import { eventBus, EVENTS } from '../../core/EventBus.js';
 
 const ALLOWED_TYPES = new Set(['info', 'success', 'warning', 'error']);
 
-export function initToasts(mountEl) {
-    mountEl.innerHTML = '<div class="toast-container" id="toast-container" aria-live="assertive"></div>';
+let disposeActive = null;
 
-    eventBus.on(EVENTS.TOAST, ({ message, type = 'info', duration = 3500 }) => {
-        const container = document.getElementById('toast-container');
-        if (!container) return;
+export function initToasts(mountEl) {
+    if (disposeActive) disposeActive();
+
+    mountEl.innerHTML = '<div class="toast-container" id="toast-container" aria-live="assertive"></div>';
+    const container = mountEl.querySelector('#toast-container');
+    const timers    = new Set();
+
+    const schedule = (fn, ms) => {
+        const id = setTimeout(() => {
+            timers.delete(id);
+            fn();
+        }, ms);
+        timers.add(id);
+    };
+
+    const unsubscribe = eventBus.on(EVENTS.TOAST, ({ message, type = 'info', duration = 3500 }) => {
+        if (!container.isConnected) return;
 
         const safeType = ALLOWED_TYPES.has(type) ? type : 'info';
 
@@ -25,12 +38,21 @@ export function initToasts(mountEl) {
         toast.append(dot, msg);
         container.appendChild(toast);
 
-        setTimeout(() => {
+        schedule(() => {
             toast.style.opacity = '0';
             toast.style.transform = 'translateY(-8px)';
-            setTimeout(() => toast.remove(), 300);
+            schedule(() => toast.remove(), 300);
         }, duration);
     });
+
+    disposeActive = () => {
+        unsubscribe();
+        timers.forEach(clearTimeout);
+        timers.clear();
+        disposeActive = null;
+    };
+
+    return disposeActive;
 }
 
 export function toast(message, type = 'info', duration = 3500) {
