@@ -323,6 +323,7 @@ export function renderSetupPage(mountEl) {
                     : `Connected to Cortivision LSL bridge (${url})`;
             toast(successMsg, fnirsDevice.isSimulated ? 'warning' : 'success');
         } catch (err) {
+            if (err?.name === 'ConnectionCancelledError') return;
             const errMsg = selectedMode === 'cortivision'
                 ? `Could not connect to LSL bridge at ${url}`
                 : err?.message || 'Could not start fNIRS stream';

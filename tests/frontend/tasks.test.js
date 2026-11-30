@@ -339,7 +339,7 @@ describe('SessionExporter CSV & fNIRS Serialization', () => {
         expect(text).toContain('412.35');
     });
 
-    it('interleaves markers with fNIRS samples and handles null optical values without throwing', async () => {
+    it('writes fNIRS samples only (markers go to the events CSV) and handles null optical values without throwing', async () => {
         const session = {
             id: 'abcdef12-0000-4000-8000-000000000000',
             fnirs: {
@@ -358,9 +358,9 @@ describe('SessionExporter CSV & fNIRS Serialization', () => {
 
         const lines = (await capturedBlob.text()).trim().split('\n');
         expect(lines[0]).toContain('relativeTime_ms,deviceTimestamp_ms,channel,hbo,hbr');
-        expect(lines[1]).toBe('100.000,1000,CH1,0.123457,-0.050000');
-        expect(lines[2]).toContain('# MARKER,TRIAL_START,200.000');
-        expect(lines[3]).toBe('300.000,1200,CH1,,');
+        expect(lines[1]).toBe('100.000,1000,CH1,0.123457,-0.050000,');
+        expect(lines[2]).toBe('300.000,1200,CH1,,,');
+        expect(lines).toHaveLength(3);
     });
 });
 
