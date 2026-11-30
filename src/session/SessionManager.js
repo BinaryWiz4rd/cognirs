@@ -248,6 +248,11 @@ class SessionManager {
             }),
             eventBus.on(EVENTS.FNIRS_STREAM_INTERRUPTED, ({ code }) => {
                 this._recordEvent('FNIRS_STREAM_INTERRUPTED', { code: code ?? null });
+                eventBus.emit(EVENTS.TOAST, {
+                    message:  'fNIRS stream disconnected. The session continues with behavioral data only.',
+                    type:     'error',
+                    duration: 8000,
+                });
             }),
         );
     }
