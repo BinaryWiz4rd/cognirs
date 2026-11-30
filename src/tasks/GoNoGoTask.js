@@ -190,21 +190,18 @@ export class GoNoGoTask extends BaseTask {
     }
 
     _onTrialTimeout(trial) {
-        if (this._unmounted || this._phase !== 'stim') return;
+        if (this._unmounted || this._phase !== 'stim' || this._responded) return;
         this._detachKey();
         this._phase = 'iti';
 
-        if (!this._responded) {
-            this._endTrial({
-                correct:          !trial.isGo,
-                isGo:             trial.isGo,
-                commission:       false,
-                omission:         trial.isGo,
-                correctRejection: !trial.isGo,
-            });
-        }
+        this._endTrial({
+            correct:          !trial.isGo,
+            isGo:             trial.isGo,
+            commission:       false,
+            omission:         trial.isGo,
+            correctRejection: !trial.isGo,
+        });
 
-        this._trialIndex++;
         this._startITI();
     }
 
@@ -215,6 +212,7 @@ export class GoNoGoTask extends BaseTask {
             if (this._phase !== 'stim' || this._responded) return;
 
             this._responded = true;
+            this._phase     = 'feedback';
             clearTimeout(this._stimTimer);
             clearTimeout(this._respTimer);
             this._detachKey();
@@ -234,8 +232,7 @@ export class GoNoGoTask extends BaseTask {
 
             clearTimeout(this._feedbackTimer);
             this._feedbackTimer = setTimeout(() => {
-                if (this._unmounted || this._phase === 'idle') return;
-                this._trialIndex++;
+                if (this._unmounted || this._phase !== 'feedback') return;
                 this._startITI();
             }, 350);
         };
@@ -248,6 +245,7 @@ export class GoNoGoTask extends BaseTask {
             if (this._phase !== 'stim' || this._responded) return;
 
             this._responded = true;
+            this._phase     = 'feedback';
             clearTimeout(this._stimTimer);
             clearTimeout(this._respTimer);
             this._detachKey();
@@ -267,8 +265,7 @@ export class GoNoGoTask extends BaseTask {
 
             clearTimeout(this._feedbackTimer);
             this._feedbackTimer = setTimeout(() => {
-                if (this._unmounted || this._phase === 'idle') return;
-                this._trialIndex++;
+                if (this._unmounted || this._phase !== 'feedback') return;
                 this._startITI();
             }, 400);
         };
