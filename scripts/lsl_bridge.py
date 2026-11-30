@@ -23,6 +23,15 @@ logging.basicConfig(
 )
 log = logging.getLogger("LSLBridge")
 
+SEND_TIMEOUT_S = 1.0
+DEFAULT_ORIGINS: list[str | None] = [
+    None,
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+]
+
 _last_drop_warning_mono = 0.0
 
 
@@ -126,7 +135,9 @@ class LSLWebSocketBridge:
         stream_name: str | None = None,
         stream_type: str = "NIRS",
         simulate: bool = False,
+        origins: list[str | None] | None = None,
     ) -> None:
+        self.origins = list(origins) if origins is not None else list(DEFAULT_ORIGINS)
         self.host = host
         self.port = port
         self.stream_name = stream_name
@@ -147,18 +158,29 @@ class LSLWebSocketBridge:
             self.clients.discard(websocket)
             log.info("Browser client disconnected (%s) — active clients: %d", remote, len(self.clients))
 
+    async def _send(self, ws: Any, serialized: str) -> bool:
+        try:
+            await asyncio.wait_for(ws.send(serialized), timeout=SEND_TIMEOUT_S)
+            return True
+        except Exception:
+            return False
+
+    async def _drop_client(self, ws: Any) -> None:
+        self.clients.discard(ws)
+        try:
+            await asyncio.wait_for(ws.close(), timeout=SEND_TIMEOUT_S)
+        except Exception:
+            pass
+
     async def broadcast(self, payload: list[dict[str, Any]]) -> None:
         if not self.clients or not payload:
             return
         serialized = json.dumps(payload)
-        stale: list[Any] = []
-        for ws in list(self.clients):
-            try:
-                await ws.send(serialized)
-            except Exception:
-                stale.append(ws)
-        for ws in stale:
-            self.clients.discard(ws)
+        targets = list(self.clients)
+        delivered = await asyncio.gather(*(self._send(ws, serialized) for ws in targets))
+        for ws, ok in zip(targets, delivered):
+            if not ok:
+                await self._drop_client(ws)
 
     async def _run_simulator_loop(self) -> None:
         log.info("Running built-in 50 Hz LSL bridge simulator (8 channels)...")
@@ -175,6 +197,7 @@ class LSLWebSocketBridge:
                     "channel": ch,
                     "hbo": round(0.50 + 0.15 * math.sin(2 * math.pi * 0.1 * t + ch * 0.4), 6),
                     "hbr": round(0.30 - 0.10 * math.sin(2 * math.pi * 0.1 * t + ch * 0.4), 6),
+                    "simulated": True,
                 }
                 for ch in range(8)
             ]
@@ -183,7 +206,14 @@ class LSLWebSocketBridge:
             await asyncio.sleep(dt)
 
     def _resolve_inlet(self) -> tuple[Any, list[tuple[int, int, str]]]:
-        from pylsl import StreamInlet, resolve_byprop, resolve_streams
+        from pylsl import (
+            StreamInlet,
+            proc_clocksync,
+            proc_dejitter,
+            proc_monotonize,
+            resolve_byprop,
+            resolve_streams,
+        )
 
         if self.stream_name:
             log.info("Searching for LSL stream with name='%s'...", self.stream_name)
@@ -206,7 +236,11 @@ class LSLWebSocketBridge:
             return None, []
 
         target = streams[0]
-        inlet = StreamInlet(target, max_buflen=60)
+        inlet = StreamInlet(
+            target,
+            max_buflen=60,
+            processing_flags=proc_clocksync | proc_dejitter | proc_monotonize,
+        )
         info = inlet.info()
         layout = parse_channel_layout(info)
         log.info(
@@ -257,7 +291,12 @@ class LSLWebSocketBridge:
 
     async def start(self) -> None:
         log.info("Starting WebSocket server on ws://%s:%d", self.host, self.port)
-        async with websockets.serve(self.handle_client, self.host, self.port):
+        async with websockets.serve(
+            self.handle_client,
+            self.host,
+            self.port,
+            origins=self.origins,
+        ):
             if self.simulate:
                 await self._run_simulator_loop()
             else:
@@ -275,6 +314,12 @@ def main() -> None:
         action="store_true",
         help="Stream synthetic 50 Hz HbO/HbR frames over WebSocket without hardware",
     )
+    parser.add_argument(
+        "--origin",
+        action="append",
+        default=None,
+        help="Allowed browser Origin (repeatable). Defaults to the Vite dev and preview servers on localhost.",
+    )
     args = parser.parse_args()
 
     bridge = LSLWebSocketBridge(
@@ -283,6 +328,7 @@ def main() -> None:
         stream_name=args.stream_name,
         stream_type=args.stream_type,
         simulate=args.simulate,
+        origins=[None, *args.origin] if args.origin else None,
     )
 
     try:
