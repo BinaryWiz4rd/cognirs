@@ -318,20 +318,6 @@ export class BaseTask {
         this._log.debug(`Trial ${this._trialIndex} start`, trial);
     }
 
-    _endTrial(result) {
-        const rt   = result.reactionTime !== undefined ? result.reactionTime : this._timer.elapsed();
-        const full = { ...result, reactionTime: rt, trialIndex: this._trialIndex };
-        this._results.push(full);
-        this._trialIndex++;
-        eventBus.emit(EVENTS.TEST_TRIAL_END, { testId: this.id, result: full });
-        return full;
-    }
-
-    _done() {
-        eventBus.emit(EVENTS.TEST_ENDED, { testId: this.id, results: this._results });
-        this._log.info(`Test complete — ${this._results.length} trials`);
-    }
-
     _renderCountdown(seconds, callback) {
         this._clearCountdown();
         let remaining = seconds;
