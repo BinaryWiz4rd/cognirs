@@ -52,8 +52,44 @@ export class BaseTask {
 
     _attachKey(fn) {
         this._detachKey();
-        this._keyFn = fn;
+        this._keyFn = (e) => {
+            if (e.repeat) {
+                if (e.code === 'Space') e.preventDefault();
+                return;
+            }
+            fn(e);
+        };
         document.addEventListener('keydown', this._keyFn);
+    }
+
+    _isNoResponse(result) {
+        if (result.timedOut === true || result.omission === true || result.correctRejection === true) {
+            return true;
+        }
+        return 'hit' in result && result.hit === false && result.falseAlarm === false;
+    }
+
+    _resolveReactionTime(result) {
+        if (result.reactionTime !== undefined) return result.reactionTime;
+        if (this._isNoResponse(result)) return null;
+        return this._timer.elapsed();
+    }
+
+    _endTrial(result) {
+        const rt   = this._resolveReactionTime(result);
+        const full = { ...result, reactionTime: rt, trialIndex: this._trialIndex };
+        this._results.push(full);
+        this._trialIndex++;
+        eventBus.emit(EVENTS.TEST_TRIAL_END, { testId: this.id, result: full });
+        return full;
+    }
+
+    _done() {
+        eventBus.emit(EVENTS.TEST_ENDED, {
+            testId:  this.id,
+            results: this._results.map((r) => ({ ...r })),
+        });
+        this._log.info(`Test complete — ${this._results.length} trials`);
     }
 
     _detachKey() {
