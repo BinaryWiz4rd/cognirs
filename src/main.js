@@ -1,6 +1,7 @@
 import './styles/global.css';
 import './styles/components.css';
 import './styles/animations.css';
+import './fonts.js';
 import { renderHeader }    from './ui/components/Header.js';
 import { renderStatusBar } from './ui/components/StatusBar.js';
 import { initToasts }      from './ui/components/Toast.js';
