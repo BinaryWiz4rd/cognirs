@@ -1,7 +1,7 @@
 /**
- * Session setup page: participant metadata, fNIRS acquisition source
- * (Cortivision LSL WebSocket bridge, 50 Hz simulator, or WebSerial COM),
- * and cognitive task battery selection.
+- Session setup page: participant metadata, fNIRS acquisition source
+- (Cortivision LSL WebSocket bridge, 50 Hz simulator, or WebSerial COM),
+- and cognitive task battery selection.
  */
 
 import { eventBus, EVENTS }          from '../../core/EventBus.js';
@@ -11,39 +11,26 @@ import { fnirsDevice }               from '../../fnirs/FNIRSDevice.js';
 import { stateManager }              from '../../core/StateManager.js';
 import { toast }                     from '../components/Toast.js';
 
-const GROUPS    = ['Attention & Inhibition', 'Working Memory', 'Executive Function'];
-const DRAFT_KEY = 'cognirs_setup_draft';
+const GROUPS = ['Attention & Inhibition', 'Working Memory', 'Executive Function'];
+let draftMemory = {};
 
 function loadDraft() {
-    try {
-        return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null') || {};
-    } catch {
-        return {};
-    }
+    return draftMemory;
 }
 
 function saveDraft() {
-    try {
-        const draft = {
-            id:       document.getElementById('p-id')?.value ?? '',
-            age:      document.getElementById('p-age')?.value ?? '',
-            group:    document.getElementById('p-group')?.value ?? 'control',
-            sex:      document.getElementById('p-sex')?.value ?? '',
-            notes:    document.getElementById('p-notes')?.value ?? '',
-            selected: [...document.querySelectorAll('.test-checkbox:checked')].map(c => c.value),
-        };
-        sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-    } catch {
-        // ignore storage quota errors
-    }
+    draftMemory = {
+        id:       document.getElementById('p-id')?.value ?? '',
+        age:      document.getElementById('p-age')?.value ?? '',
+        group:    document.getElementById('p-group')?.value ?? 'control',
+        sex:      document.getElementById('p-sex')?.value ?? '',
+        notes:    document.getElementById('p-notes')?.value ?? '',
+        selected: [...document.querySelectorAll('.test-checkbox:checked')].map(c => c.value),
+    };
 }
 
 function clearDraft() {
-    try {
-        sessionStorage.removeItem(DRAFT_KEY);
-    } catch {
-        // ignore storage errors
-    }
+    draftMemory = {};
 }
 
 export function renderSetupPage(mountEl) {

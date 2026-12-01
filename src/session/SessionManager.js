@@ -3,9 +3,15 @@ import { stateManager }     from '../core/StateManager.js';
 import { fnirsDevice }      from '../fnirs/FNIRSDevice.js';
 import { createLogger }     from '../core/Logger.js';
 
-const log            = createLogger('SessionManager');
-const STORAGE_KEY    = 'cognirs:last_session';
-const SCHEMA_VERSION = 2;
+const log                = createLogger('SessionManager');
+const STORAGE_KEY        = 'cognirs:last_session';
+const SCHEMA_VERSION     = 2;
+const MAX_SESSION_AGE_MS = 60 * 60 * 1000;
+
+export function redactParticipant(participant) {
+    if (!participant || typeof participant !== 'object') return { id: '' };
+    return { id: String(participant.id ?? '') };
+}
 
 function generateSessionId() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -35,6 +41,9 @@ function captureEnvironment() {
 function lightweightCopy(session) {
     return {
         ...session,
+        participant:         redactParticipant(session.participant),
+        participantRedacted: true,
+        persistedAt:         Date.now(),
         fnirs: session.fnirs
             ? { ...session.fnirs, samples: [], markers: [], truncatedOnReload: true }
             : null,
@@ -46,7 +55,7 @@ function persistSession(session) {
     try {
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(lightweightCopy(session)));
     } catch {
-        // Ignore storage quota restrictions
+        // ignore storage quota restrictions
     }
 }
 
@@ -57,12 +66,29 @@ function loadPersistedSession() {
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.tests)) return null;
+
+        const age = typeof parsed.persistedAt === 'number'
+            ? Date.now() - parsed.persistedAt
+            : Infinity;
+        if (age < 0 || age > MAX_SESSION_AGE_MS) {
+            sessionStorage.removeItem(STORAGE_KEY);
+            return null;
+        }
+
+        parsed.participant         = redactParticipant(parsed.participant);
+        parsed.participantRedacted = true;
+
         if (!parsed.endTime) {
             parsed.endTime         = new Date().toISOString();
             parsed.abortedOnReload = true;
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+                ...parsed,
+                persistedAt: Date.now(),
+            }));
         }
         return parsed;
     } catch {
+        try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
         return null;
     }
 }
@@ -193,10 +219,36 @@ class SessionManager {
         try {
             sessionStorage.removeItem(STORAGE_KEY);
         } catch {
-            // Ignore storage restrictions
+            // ignore storage restrictions
         }
         stateManager.setState({ session: null, currentTest: null });
         eventBus.emit(EVENTS.SESSION_ABORTED, { session: this._lastAborted });
+    }
+
+    clearStoredData() {
+        if (this.isActive()) {
+            log.warn('Refused to clear stored data while a session is active');
+            return false;
+        }
+        try {
+            sessionStorage.removeItem(STORAGE_KEY);
+        } catch {
+            // ignore storage restrictions
+        }
+        this._session     = null;
+        this._lastAborted = null;
+        stateManager.setState({ participant: null, session: null, currentTest: null });
+        return true;
+    }
+
+    restoreFromStorage() {
+        const restored = loadPersistedSession();
+        this._session = restored;
+        stateManager.setState({
+            participant: restored?.participant ?? null,
+            session:     restored,
+        });
+        return restored;
     }
 
     _recordEvent(type, detail = {}) {
