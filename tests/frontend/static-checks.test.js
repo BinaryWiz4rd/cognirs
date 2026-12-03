@@ -31,3 +31,63 @@ describe('static source checks', () => {
         expect(offenders).toEqual([]);
     });
 });
+
+function readCsp() {
+    const html = readFileSync('index.html', 'utf8');
+    const match = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html);
+    expect(match, 'index.html must declare a Content-Security-Policy').not.toBeNull();
+    return Object.fromEntries(
+        match[1].split(';').map((d) => d.trim()).filter(Boolean).map((d) => {
+            const [name, ...sources] = d.split(/\s+/);
+            return [name, sources];
+        })
+    );
+}
+
+describe('content security policy', () => {
+    it('forbids inline and eval scripts and external script sources', () => {
+        const csp = readCsp();
+        expect(csp['default-src']).toEqual(["'self'"]);
+        expect(csp['script-src']).toEqual(["'self'"]);
+        expect(csp['object-src']).toEqual(["'none'"]);
+    });
+
+    it('allows a bridge on another lab PC (the Setup page accepts any ws:// or wss:// URL)', () => {
+        const csp = readCsp();
+        expect(csp['connect-src']).toContain('ws:');
+        expect(csp['connect-src']).toContain('wss:');
+    });
+
+    it('contains no http(s) resource references outside the policy itself', () => {
+        const html = readFileSync('index.html', 'utf8').replace(/content="[^"]*"/g, '');
+        expect(html.match(/https?:\/\//g) ?? []).toEqual([]);
+    });
+});
+
+describe('self-hosted fonts', () => {
+    const fontsModule = readFileSync('src/fonts.js', 'utf8');
+    const imports = [...fontsModule.matchAll(/import '([^']+\.css)'/g)].map((m) => m[1]);
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+
+    it('imports stylesheets that exist and are declared as runtime dependencies', () => {
+        expect(imports.length).toBeGreaterThan(0);
+        imports.forEach((spec) => {
+            const pkgName = spec.split('/').slice(0, 2).join('/');
+            expect(pkg.dependencies[pkgName], `${pkgName} must be a dependency`).toBeDefined();
+            expect(() => statSync(join('node_modules', spec)), `${spec} must exist`).not.toThrow();
+        });
+    });
+
+    it('covers every font family the stylesheets reference', () => {
+        const families = new Set();
+        for (const file of walk('src').filter((f) => f.endsWith('.css'))) {
+            for (const m of readFileSync(file, 'utf8').matchAll(/--font-[a-z]+:\s*'([^']+)'/g)) families.add(m[1]);
+        }
+        const packageFor = { 'DM Sans': 'dm-sans', 'DM Mono': 'dm-mono', 'Press Start 2P': 'press-start-2p' };
+        expect(families.size).toBeGreaterThan(0);
+        families.forEach((family) => {
+            expect(packageFor[family], `unknown font family ${family}`).toBeDefined();
+            expect(imports.some((spec) => spec.includes(`@fontsource/${packageFor[family]}/`))).toBe(true);
+        });
+    });
+});

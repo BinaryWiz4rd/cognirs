@@ -151,3 +151,58 @@ class TestLSLWebSocketBridge:
         bridge.clients = {ws}
         asyncio.run(bridge.broadcast([]))
         ws.send.assert_not_awaited()
+
+class TestBridgeHardening:
+    def test_default_origins_allow_local_dev_servers_only(self):
+        bridge = LSLWebSocketBridge()
+        assert "http://localhost:3000" in bridge.origins
+        assert None in bridge.origins
+        assert not any(o and "evil" in o for o in bridge.origins)
+
+    def test_custom_origins_replace_defaults(self):
+        bridge = LSLWebSocketBridge(origins=[None, "https://lab.example"])
+        assert bridge.origins == [None, "https://lab.example"]
+
+    def test_slow_client_is_dropped_without_blocking_healthy_clients(self, monkeypatch):
+        import scripts.lsl_bridge as module
+
+        monkeypatch.setattr(module, "SEND_TIMEOUT_S", 0.05)
+        bridge = LSLWebSocketBridge()
+
+        async def hang(_msg):
+            await asyncio.sleep(5)
+
+        slow_ws = MagicMock()
+        slow_ws.send = hang
+        slow_ws.close = AsyncMock()
+        healthy_ws = MagicMock()
+        healthy_ws.send = AsyncMock()
+
+        bridge.clients = {slow_ws, healthy_ws}
+        payload = [{"timestamp": 1.0, "channel": 0, "hbo": 0.5, "hbr": 0.3}]
+
+        asyncio.run(bridge.broadcast(payload))
+
+        healthy_ws.send.assert_awaited_once()
+        assert slow_ws not in bridge.clients
+        assert healthy_ws in bridge.clients
+        slow_ws.close.assert_awaited_once()
+
+    def test_simulator_frames_are_flagged_as_simulated(self):
+        bridge = LSLWebSocketBridge(simulate=True)
+        captured = []
+
+        class _Stop(Exception):
+            pass
+
+        async def capture(frames):
+            captured.extend(frames)
+            raise _Stop
+
+        bridge.broadcast = capture
+
+        with pytest.raises(_Stop):
+            asyncio.run(bridge._run_simulator_loop())
+
+        assert len(captured) == 8
+        assert all(frame["simulated"] is True for frame in captured)

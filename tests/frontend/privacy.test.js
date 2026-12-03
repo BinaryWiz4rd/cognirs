@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest';
-import { sessionManager } from '../../src/session/SessionManager.js';
-import { stateManager } from '../../src/core/StateManager.js';
-import { renderSetupPage } from '../../src/ui/pages/SetupPage.js';
-import { renderResultsPage } from '../../src/ui/pages/ResultsPage.js';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
+const KEY = 'cognirs:last_session';
 
 function makeDummyTask(id = 'stroop') {
     return {
@@ -15,15 +13,21 @@ function makeDummyTask(id = 'stroop') {
     };
 }
 
+async function freshModules() {
+    vi.resetModules();
+    const { sessionManager } = await import('../../src/session/SessionManager.js');
+    const { stateManager }   = await import('../../src/core/StateManager.js');
+    return { sessionManager, stateManager };
+}
+
 describe('persisted session privacy', () => {
     beforeEach(() => {
-        if (sessionManager.isActive()) sessionManager.abort();
         sessionStorage.clear();
         document.body.innerHTML = '';
-        stateManager.setState({ participant: null, session: null, currentTest: null });
     });
 
-    it('never writes demographics or notes to sessionStorage', () => {
+    it('never writes demographics or notes to sessionStorage', async () => {
+        const { sessionManager } = await freshModules();
         const container = document.createElement('div');
         sessionManager.begin({
             participant: {
@@ -37,7 +41,7 @@ describe('persisted session privacy', () => {
             container,
         });
 
-        const raw = sessionStorage.getItem('cognirs:last_session');
+        const raw = sessionStorage.getItem(KEY);
         expect(raw).toBeTruthy();
         expect(raw).not.toContain('methylphenidate');
         expect(raw).not.toContain('"age"');
@@ -53,8 +57,8 @@ describe('persisted session privacy', () => {
         sessionManager.abort();
     });
 
-    it('restores a fresh redacted session and flags it as ended on reload', () => {
-        sessionStorage.setItem('cognirs:last_session', JSON.stringify({
+    it('restores a fresh redacted session and flags it as ended on reload', async () => {
+        sessionStorage.setItem(KEY, JSON.stringify({
             id: 's-1',
             participant: { id: 'P042', age: 11, group: 'adhd', notes: 'leftover' },
             endTime: null,
@@ -64,57 +68,69 @@ describe('persisted session privacy', () => {
             persistedAt: Date.now() - 5000,
         }));
 
-        const restored = sessionManager.restoreFromStorage();
+        const { sessionManager } = await freshModules();
+        const restored = sessionManager.getSession();
         expect(restored.participant).toEqual({ id: 'P042' });
         expect(restored.abortedOnReload).toBe(true);
         expect(typeof restored.endTime).toBe('string');
-        expect(sessionStorage.getItem('cognirs:last_session')).not.toContain('leftover');
+        expect(sessionStorage.getItem(KEY)).not.toContain('leftover');
     });
 
-    it('discards stored sessions older than one hour or without a timestamp', () => {
-        sessionStorage.setItem('cognirs:last_session', JSON.stringify({
+    it('discards stored sessions older than one hour or without a timestamp', async () => {
+        sessionStorage.setItem(KEY, JSON.stringify({
             id: 'old',
             participant: { id: 'P1' },
             endTime: new Date().toISOString(),
             tests: [],
             persistedAt: Date.now() - (61 * 60 * 1000),
         }));
-        expect(sessionManager.restoreFromStorage()).toBeNull();
-        expect(sessionStorage.getItem('cognirs:last_session')).toBeNull();
+        let modules = await freshModules();
+        expect(modules.sessionManager.getSession()).toBeNull();
+        expect(sessionStorage.getItem(KEY)).toBeNull();
 
-        sessionStorage.setItem('cognirs:last_session', JSON.stringify({
+        sessionStorage.setItem(KEY, JSON.stringify({
             id: 'legacy',
             participant: { id: 'P2' },
             endTime: new Date().toISOString(),
             tests: [],
         }));
-        expect(sessionManager.restoreFromStorage()).toBeNull();
+        modules = await freshModules();
+        expect(modules.sessionManager.getSession()).toBeNull();
     });
 
-    it('clearStoredData wipes memory and storage but refuses while a session is active', () => {
+    it('clearStoredData wipes memory and storage but refuses while a session is active', async () => {
+        let modules = await freshModules();
         const container = document.createElement('div');
-        sessionManager.begin({
+        modules.sessionManager.begin({
             participant: { id: 'P-active', age: 10, group: 'control' },
             tests: [makeDummyTask()],
             container,
         });
-        expect(sessionManager.clearStoredData()).toBe(false);
-        sessionManager.abort();
+        expect(modules.sessionManager.clearStoredData()).toBe(false);
+        modules.sessionManager.abort();
 
-        sessionStorage.setItem('cognirs:last_session', JSON.stringify({
+        sessionStorage.setItem(KEY, JSON.stringify({
             id: 'done',
             participant: { id: 'P3' },
             endTime: new Date().toISOString(),
             tests: [],
             persistedAt: Date.now(),
         }));
-        sessionManager.restoreFromStorage();
-        expect(sessionManager.clearStoredData()).toBe(true);
-        expect(sessionStorage.getItem('cognirs:last_session')).toBeNull();
-        expect(stateManager.getState().session).toBeNull();
+        modules = await freshModules();
+        expect(modules.sessionManager.getSession()).not.toBeNull();
+        expect(modules.sessionManager.clearStoredData()).toBe(true);
+        expect(sessionStorage.getItem(KEY)).toBeNull();
+        expect(modules.stateManager.getState().session).toBeNull();
     });
 
-    it('keeps the setup draft in memory only', () => {
+    it('no longer exposes an unused restoreFromStorage method', async () => {
+        const { sessionManager } = await freshModules();
+        expect(sessionManager.restoreFromStorage).toBeUndefined();
+    });
+
+    it('keeps the setup draft in memory only', async () => {
+        vi.resetModules();
+        const { renderSetupPage } = await import('../../src/ui/pages/SetupPage.js');
         const mount = document.createElement('div');
         document.body.appendChild(mount);
         const cleanup = renderSetupPage(mount);
@@ -127,7 +143,11 @@ describe('persisted session privacy', () => {
         cleanup();
     });
 
-    it('renders a redacted restored session cleanly and warns before reload when unexported', () => {
+    it('warns before reload while demographics are unexported, and renders a restored redacted session cleanly', async () => {
+        vi.resetModules();
+        const { stateManager } = await import('../../src/core/StateManager.js');
+        const { renderResultsPage } = await import('../../src/ui/pages/ResultsPage.js');
+
         stateManager.setState({
             session: {
                 id: 'fresh-1',
@@ -140,13 +160,14 @@ describe('persisted session privacy', () => {
         });
         const mount = document.createElement('div');
         document.body.appendChild(mount);
-        renderResultsPage(mount);
+        const cleanup = renderResultsPage(mount);
 
         const ev = new Event('beforeunload', { cancelable: true });
         window.dispatchEvent(ev);
         expect(ev.defaultPrevented).toBe(true);
+        cleanup();
 
-        sessionStorage.setItem('cognirs:last_session', JSON.stringify({
+        sessionStorage.setItem(KEY, JSON.stringify({
             id: 'r-1',
             participant: { id: 'P9' },
             participantRedacted: true,
@@ -156,10 +177,19 @@ describe('persisted session privacy', () => {
             fnirs: null,
             persistedAt: Date.now(),
         }));
-        sessionManager.restoreFromStorage();
-        renderResultsPage(mount);
-        expect(mount.textContent).toContain('ID: P9');
-        expect(mount.textContent).not.toContain('Age:');
-        expect(mount.textContent).not.toContain('Unspecified');
+        const modules = await freshModules();
+        const { renderResultsPage: renderRestored } = await import('../../src/ui/pages/ResultsPage.js');
+        const restoredMount = document.createElement('div');
+        document.body.appendChild(restoredMount);
+        const restoredCleanup = renderRestored(restoredMount);
+        expect(modules.stateManager.getState().session.participantRedacted).toBe(true);
+        expect(restoredMount.textContent).toContain('ID: P9');
+        expect(restoredMount.textContent).not.toContain('Age:');
+        expect(restoredMount.textContent).not.toContain('Unspecified');
+
+        const restoredEvent = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(restoredEvent);
+        expect(restoredEvent.defaultPrevented).toBe(false);
+        restoredCleanup();
     });
 });
