@@ -73,11 +73,20 @@ export function renderResultsPage(mountEl) {
             </p>
           ` : ''}
         </div>
-        <div class="results-export">
-          <button class="btn btn--sm" id="exp-json">Export JSON</button>
-          <button class="btn btn--sm btn--success" id="exp-csv">Export Behavioral CSV</button>
-          <button class="btn btn--sm" id="exp-fnirs" ${sampleCount === 0 ? 'disabled' : ''}>Export fNIRS CSV</button>
-          <button class="btn btn--sm" id="exp-events" ${eventCount === 0 ? 'disabled' : ''}>Export Events CSV</button>
+        <div class="results-export export-menu" id="export-menu">
+          <button class="btn btn--sm btn--primary export-menu__trigger" id="exp-trigger"
+                  type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu-list">
+            Export
+            <svg class="export-menu__chevron" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <div class="export-menu__list" id="export-menu-list" role="menu" aria-label="Export options">
+            <button class="export-menu__item" id="exp-json" type="button" role="menuitem">Export JSON</button>
+            <button class="export-menu__item" id="exp-csv" type="button" role="menuitem">Export Behavioral CSV</button>
+            <button class="export-menu__item" id="exp-fnirs" type="button" role="menuitem" ${sampleCount === 0 ? 'disabled' : ''}>Export fNIRS CSV</button>
+            <button class="export-menu__item" id="exp-events" type="button" role="menuitem" ${eventCount === 0 ? 'disabled' : ''}>Export Events CSV</button>
+          </div>
         </div>
       </div>
 
@@ -160,8 +169,11 @@ export function renderResultsPage(mountEl) {
         e.returnValue = 'Demographics and raw fNIRS samples will be lost if you reload. Export your files first.';
     };
 
+    let onDocumentClick = null;
+
     const cleanup = () => {
         window.removeEventListener('beforeunload', onBeforeUnload);
+        if (onDocumentClick) document.removeEventListener('click', onDocumentClick);
         unsubNav();
     };
 
@@ -173,6 +185,32 @@ export function renderResultsPage(mountEl) {
         window.addEventListener('beforeunload', onBeforeUnload);
     }
 
+    const exportMenu    = mountEl.querySelector('#export-menu');
+    const exportTrigger = mountEl.querySelector('#exp-trigger');
+    const setMenuOpen = (open) => {
+        exportMenu?.classList.toggle('is-open', open);
+        exportTrigger?.setAttribute('aria-expanded', String(open));
+    };
+    exportTrigger?.addEventListener('click', () => {
+        setMenuOpen(!exportMenu.classList.contains('is-open'));
+    });
+    exportMenu?.addEventListener('click', (e) => {
+        if (e.target.closest('.export-menu__item')) {
+            setMenuOpen(false);
+            document.activeElement?.blur?.();
+        }
+    });
+    exportMenu?.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            setMenuOpen(false);
+            exportTrigger?.focus();
+        }
+    });
+    onDocumentClick = (e) => {
+        if (exportMenu && !exportMenu.contains(e.target)) setMenuOpen(false);
+    };
+    document.addEventListener('click', onDocumentClick);
+
     mountEl.querySelector('#exp-json')?.addEventListener('click', () => SessionExporter.toJSON(session));
     mountEl.querySelector('#exp-csv')?.addEventListener('click', () => SessionExporter.toCSV(session));
     if (sampleCount > 0) {
@@ -181,4 +219,6 @@ export function renderResultsPage(mountEl) {
     if (eventCount > 0) {
         mountEl.querySelector('#exp-events')?.addEventListener('click', () => SessionExporter.toEventsCSV(session));
     }
+
+    return cleanup;
 }

@@ -241,16 +241,6 @@ class SessionManager {
         return true;
     }
 
-    restoreFromStorage() {
-        const restored = loadPersistedSession();
-        this._session = restored;
-        stateManager.setState({
-            participant: restored?.participant ?? null,
-            session:     restored,
-        });
-        return restored;
-    }
-
     _recordEvent(type, detail = {}) {
         if (!this._session) return;
         this._session.events.push({

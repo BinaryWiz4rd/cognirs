@@ -19,7 +19,7 @@ function beforeUnloadActive(spies) {
     return spies.added.filter((fn) => !spies.removed.includes(fn)).length;
 }
 
-describe('ResultsPage lifecycle and clear-data action', () => {
+describe('ResultsPage lifecycle', () => {
     let spies;
     let originalAdd;
     let originalRemove;
@@ -89,52 +89,59 @@ describe('ResultsPage lifecycle and clear-data action', () => {
         expect(beforeUnloadActive(spies)).toBe(0);
     });
 
-    it('Clear data wipes memory and storage, removes the unload guard and returns home after confirmation', async () => {
-        const { sessionManager } = await import('../../src/session/SessionManager.js');
+    it('does not offer a clear-data or new-session control on the page', async () => {
         const { stateManager } = await import('../../src/core/StateManager.js');
-        const { initRouter } = await import('../../src/router.js');
-        const { eventBus, EVENTS } = await import('../../src/core/EventBus.js');
-        sessionStorage.setItem(KEY, JSON.stringify({ id: 'x', participant: { id: 'P1' }, tests: [], persistedAt: Date.now() }));
+        const { renderResultsPage } = await import('../../src/ui/pages/ResultsPage.js');
         stateManager.setState({ session: finishedSession() });
-        const teardown = initRouter(mount);
-        eventBus.emit(EVENTS.SESSION_ENDED, {});
+        const cleanup = renderResultsPage(mount);
 
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-        mount.querySelector('#exp-clear').click();
-
-        expect(confirmSpy).toHaveBeenCalledTimes(1);
-        expect(sessionStorage.getItem(KEY)).toBeNull();
-        expect(stateManager.getState().session).toBeNull();
-        expect(sessionManager.getSession()).toBeNull();
-        expect(stateManager.getState().currentPage).toBe('home');
-        expect(beforeUnloadActive(spies)).toBe(0);
-        teardown();
+        expect(mount.querySelector('#exp-clear')).toBeNull();
+        const labels = [...mount.querySelectorAll('button')].map((b) => b.textContent.trim());
+        expect(labels.some((t) => /clear|new session/i.test(t))).toBe(false);
+        cleanup();
     });
 
-    it('Clear data does nothing when the confirmation is declined', async () => {
+    it('keeps the unexported-demographics notice and hides it for a redacted session', async () => {
         const { stateManager } = await import('../../src/core/StateManager.js');
-        const { initRouter } = await import('../../src/router.js');
-        const { eventBus, EVENTS } = await import('../../src/core/EventBus.js');
-        sessionStorage.setItem(KEY, JSON.stringify({ id: 'x', participant: { id: 'P1' }, tests: [], persistedAt: Date.now() }));
+        const { renderResultsPage } = await import('../../src/ui/pages/ResultsPage.js');
+
         stateManager.setState({ session: finishedSession() });
-        const teardown = initRouter(mount);
-        eventBus.emit(EVENTS.SESSION_ENDED, {});
+        let cleanup = renderResultsPage(mount);
+        expect(mount.textContent).toContain('Demographics and raw fNIRS samples stay available in this tab');
+        cleanup();
 
-        vi.spyOn(window, 'confirm').mockReturnValue(false);
-        mount.querySelector('#exp-clear').click();
-
-        expect(sessionStorage.getItem(KEY)).not.toBeNull();
-        expect(stateManager.getState().session).not.toBeNull();
-        expect(stateManager.getState().currentPage).toBe('results');
-        expect(beforeUnloadActive(spies)).toBe(1);
-        teardown();
+        stateManager.setState({ session: finishedSession({ participantRedacted: true }) });
+        cleanup = renderResultsPage(mount);
+        expect(mount.textContent).not.toContain('Demographics and raw fNIRS samples stay available');
+        cleanup();
     });
 });
 
-describe('ResultsPage export buttons', () => {
+describe('ResultsPage export menu', () => {
     let blobs;
     let downloads;
     let mount;
+
+    const fullSession = () => finishedSession({
+        tests: [{
+            testId: 'go-no-go', name: 'Go', config: {},
+            results: [{ trialIndex: 0, correct: true, reactionTime: 300, isGo: true }],
+        }],
+        events: [{ type: 'TAB_HIDDEN', atMs: 5, wallTime: 'now' }],
+        fnirs: {
+            source: { simulated: false },
+            samples: [{ relativeTime: 1, deviceTimestamp: 1, channel: 0, hbo: 0.1, hbr: 0.2 }],
+            markers: [{ type: 'MANUAL', relativeTime: 2, payload: { label: 'SIGNAL_LOST' } }],
+            duration: 10,
+        },
+    });
+
+    async function renderWith(session) {
+        const { stateManager } = await import('../../src/core/StateManager.js');
+        const { renderResultsPage } = await import('../../src/ui/pages/ResultsPage.js');
+        stateManager.setState({ session });
+        return renderResultsPage(mount);
+    }
 
     beforeEach(() => {
         vi.resetModules();
@@ -155,25 +162,30 @@ describe('ResultsPage export buttons', () => {
         vi.restoreAllMocks();
     });
 
-    it('every export button produces its file when clicked', async () => {
-        const { stateManager } = await import('../../src/core/StateManager.js');
-        const { renderResultsPage } = await import('../../src/ui/pages/ResultsPage.js');
-        stateManager.setState({
-            session: finishedSession({
-                tests: [{
-                    testId: 'go-no-go', name: 'Go', config: {},
-                    results: [{ trialIndex: 0, correct: true, reactionTime: 300, isGo: true }],
-                }],
-                events: [{ type: 'TAB_HIDDEN', atMs: 5, wallTime: 'now' }],
-                fnirs: {
-                    source: { simulated: false },
-                    samples: [{ relativeTime: 1, deviceTimestamp: 1, channel: 0, hbo: 0.1, hbr: 0.2 }],
-                    markers: [{ type: 'MANUAL', relativeTime: 2, payload: { label: 'SIGNAL_LOST' } }],
-                    duration: 10,
-                },
-            }),
+    it('shows a single Export button and nests all four export options inside its menu', async () => {
+        const cleanup = await renderWith(fullSession());
+
+        const triggers = [...mount.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Export');
+        expect(triggers).toHaveLength(1);
+        expect(triggers[0].id).toBe('exp-trigger');
+        expect(triggers[0].getAttribute('aria-haspopup')).toBe('menu');
+
+        const menu = mount.querySelector('#export-menu-list');
+        expect(menu).not.toBeNull();
+        expect(menu.getAttribute('role')).toBe('menu');
+        ['#exp-json', '#exp-csv', '#exp-fnirs', '#exp-events'].forEach((selector) => {
+            const item = menu.querySelector(selector);
+            expect(item, `${selector} must live inside the export menu`).not.toBeNull();
+            expect(item.getAttribute('role')).toBe('menuitem');
         });
-        const cleanup = renderResultsPage(mount);
+        expect(menu.querySelectorAll('button')).toHaveLength(4);
+        // nothing export-related is left outside the menu
+        expect(mount.querySelectorAll('[id^="exp-"]:not(#exp-trigger)')).toHaveLength(4);
+        cleanup();
+    });
+
+    it('every export option produces its file when clicked', async () => {
+        const cleanup = await renderWith(fullSession());
 
         ['#exp-json', '#exp-csv', '#exp-fnirs', '#exp-events'].forEach((selector) => {
             const button = mount.querySelector(selector);
@@ -188,5 +200,71 @@ describe('ResultsPage export buttons', () => {
         expect(downloads.some((name) => /^cognirs_fnirs_.*\.csv$/.test(name))).toBe(true);
         expect(downloads.some((name) => /^cognirs_events_.*\.csv$/.test(name))).toBe(true);
         cleanup();
+    });
+
+    it('disables the fNIRS and Events options when the session has no such data, and exports nothing for them', async () => {
+        const cleanup = await renderWith(finishedSession());
+
+        expect(mount.querySelector('#exp-json').disabled).toBe(false);
+        expect(mount.querySelector('#exp-csv').disabled).toBe(false);
+        expect(mount.querySelector('#exp-fnirs').disabled).toBe(true);
+        expect(mount.querySelector('#exp-events').disabled).toBe(true);
+
+        mount.querySelector('#exp-fnirs').click();
+        mount.querySelector('#exp-events').click();
+        expect(downloads).toHaveLength(0);
+        cleanup();
+    });
+
+    it('the Export button toggles the menu open state (touch and keyboard path alongside CSS hover)', async () => {
+        const cleanup = await renderWith(fullSession());
+        const menu = mount.querySelector('#export-menu');
+        const trigger = mount.querySelector('#exp-trigger');
+
+        expect(menu.classList.contains('is-open')).toBe(false);
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+        trigger.click();
+        expect(menu.classList.contains('is-open')).toBe(true);
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+        trigger.click();
+        expect(menu.classList.contains('is-open')).toBe(false);
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        cleanup();
+    });
+
+    it('closes the menu after choosing an option, on Escape and on an outside click', async () => {
+        const cleanup = await renderWith(fullSession());
+        const menu = mount.querySelector('#export-menu');
+        const trigger = mount.querySelector('#exp-trigger');
+
+        trigger.click();
+        mount.querySelector('#exp-json').click();
+        expect(downloads).toHaveLength(1);
+        expect(menu.classList.contains('is-open')).toBe(false);
+
+        trigger.click();
+        mount.querySelector('#exp-csv').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(menu.classList.contains('is-open')).toBe(false);
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+        trigger.click();
+        expect(menu.classList.contains('is-open')).toBe(true);
+        document.body.click();
+        expect(menu.classList.contains('is-open')).toBe(false);
+        cleanup();
+    });
+
+    it('cleanup removes the outside-click listener from the document', async () => {
+        const addSpy = vi.spyOn(document, 'addEventListener');
+        const removeSpy = vi.spyOn(document, 'removeEventListener');
+        const cleanup = await renderWith(fullSession());
+
+        const added = addSpy.mock.calls.find(([type]) => type === 'click');
+        expect(added, 'outside-click listener should be registered').toBeTruthy();
+
+        cleanup();
+        expect(removeSpy.mock.calls.some(([type, fn]) => type === 'click' && fn === added[1])).toBe(true);
     });
 });

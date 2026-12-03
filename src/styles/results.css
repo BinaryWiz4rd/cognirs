@@ -22,6 +22,74 @@
     flex-shrink: 0;
 }
 
+/* Single Export button; options appear on hover, keyboard focus or tap */
+.export-menu {
+    position: relative;
+    display: inline-block;
+}
+
+.export-menu__chevron {
+    transition: transform var(--transition-fast);
+}
+
+.export-menu:hover .export-menu__chevron,
+.export-menu.is-open .export-menu__chevron {
+    transform: rotate(180deg);
+}
+
+.export-menu__list {
+    display: none;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 20;
+    min-width: 210px;
+    /* padding-top bridges the gap so the menu doesn't close while the pointer travels to it */
+    padding-top: var(--space-xs);
+}
+
+.export-menu:hover .export-menu__list,
+.export-menu:focus-within .export-menu__list,
+.export-menu.is-open .export-menu__list {
+    display: flex;
+    flex-direction: column;
+}
+
+.export-menu__item {
+    font-family: var(--font-sans);
+    font-size: 0.85rem;
+    text-align: left;
+    padding: 9px 14px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-top-width: 0;
+    cursor: pointer;
+    transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.export-menu__item:first-child {
+    border-top-width: 1px;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+.export-menu__item:last-child {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+.export-menu__item:hover,
+.export-menu__item:focus-visible {
+    background: var(--color-primary-xlt);
+    color: var(--color-primary-dark);
+    outline: none;
+}
+
+.export-menu__item:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
 .results-test-label {
     font-size: 0.95rem;
     font-weight: 600;
