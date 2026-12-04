@@ -7,7 +7,7 @@ let disposeActive = null;
 export function initToasts(mountEl) {
     if (disposeActive) disposeActive();
 
-    mountEl.innerHTML = '<div class="toast-container" id="toast-container" aria-live="assertive"></div>';
+    mountEl.innerHTML = '<div class="toast-container" id="toast-container" aria-live="polite"></div>';
     const container = mountEl.querySelector('#toast-container');
     const timers    = new Set();
 
@@ -26,23 +26,31 @@ export function initToasts(mountEl) {
 
         const toast = document.createElement('div');
         toast.className = `toast toast--${safeType} anim-slide-up`;
-        toast.setAttribute('role', 'alert');
-
-        const dot = document.createElement('span');
-        dot.className = 'toast__dot';
+        toast.setAttribute('role', safeType === 'error' ? 'alert' : 'status');
 
         const msg = document.createElement('span');
         msg.className = 'toast__msg';
         msg.textContent = String(message ?? '');
 
-        toast.append(dot, msg);
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'toast__close';
+        close.setAttribute('aria-label', 'Dismiss notification');
+        close.textContent = '\u00d7';
+
+        toast.append(msg, close);
         container.appendChild(toast);
 
-        schedule(() => {
-            toast.style.opacity = '0';
-            toast.style.transform = 'translateY(-8px)';
-            schedule(() => toast.remove(), 300);
-        }, duration);
+        let leaving = false;
+        const dismiss = () => {
+            if (leaving) return;
+            leaving = true;
+            toast.classList.add('is-leaving');
+            schedule(() => toast.remove(), 200);
+        };
+
+        close.addEventListener('click', dismiss);
+        schedule(dismiss, duration);
     });
 
     disposeActive = () => {

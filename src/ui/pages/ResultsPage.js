@@ -110,7 +110,7 @@ export function renderResultsPage(mountEl) {
 
       <div class="results-header">
         <div>
-          <h2>Session Results</h2>
+          <h2>Session results</h2>
           <div class="results-participant-info">
             <span class="badge badge--neutral">ID: ${escapeHtml(participant.id)}</span>
             ${participant.age !== undefined && participant.age !== null && participant.age !== '' ? `<span class="badge badge--neutral">Age: ${escapeHtml(participant.age)}</span>` : ''}
