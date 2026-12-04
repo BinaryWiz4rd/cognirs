@@ -7,9 +7,9 @@ import { eventBus, EVENTS } from '../../core/EventBus.js';
 import { stateManager }     from '../../core/StateManager.js';
 import { SessionExporter }  from '../../session/SessionExporter.js';
 import { TASK_REGISTRY }    from '../../tasks/taskRegistry.js';
+import { buildSessionInsights, LEVEL } from '../../analysis/SessionInsights.js';
 
-const SEX_LABELS   = { F: 'Female', M: 'Male' };
-const GROUP_LABELS = { adhd: 'ADHD', control: 'Neurotypical control' };
+const SEX_LABELS = { F: 'Female', M: 'Male' };
 
 const HTML_ESCAPE_MAP = {
     '&': '&amp;',
@@ -21,6 +21,62 @@ const HTML_ESCAPE_MAP = {
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
+}
+
+const LEVEL_LABELS = {
+    [LEVEL.STRONG]:  'Strong',
+    [LEVEL.TYPICAL]: 'Typical',
+    [LEVEL.WEAK]:    'Needs work',
+};
+const LEVEL_BADGES = {
+    [LEVEL.STRONG]:  'badge--success',
+    [LEVEL.TYPICAL]: 'badge--neutral',
+    [LEVEL.WEAK]:    'badge--warning',
+};
+
+function renderIndicator(ind) {
+    return `
+        <li class="insight-item">
+          <div class="insight-item__head">
+            <span class="insight-item__area">${escapeHtml(ind.area)}</span>
+            <span class="badge ${LEVEL_BADGES[ind.level]}">${LEVEL_LABELS[ind.level]}</span>
+          </div>
+          <span class="insight-item__detail">${escapeHtml(ind.detail)}</span>
+          ${ind.level === LEVEL.WEAK ? `<span class="insight-item__tip"><strong>How to improve:</strong> ${escapeHtml(ind.tip)}</span>` : ''}
+        </li>`;
+}
+
+function renderInsights(insights) {
+    const { summary, indicators, strong, typical, weak, hemodynamics } = insights;
+    const group = (title, list) => list.length ? `
+        <div class="insight-group">
+          <h4 class="insight-group__title">${title}</h4>
+          <ul class="insight-list">${list.map(renderIndicator).join('')}</ul>
+        </div>` : '';
+
+    return `
+      <div class="card insights-card" style="margin:var(--space-xl) 0 var(--space-lg);">
+        <h3 style="margin-bottom:var(--space-sm);">Summary &amp; interpretation</h3>
+        <p class="insights-summary">${escapeHtml(summary)}</p>
+
+        ${indicators.length ? `
+          ${group('Strengths', strong)}
+          ${group('Areas to improve', weak)}
+          ${group('Typical range', typical)}
+        ` : ''}
+
+        <div class="insight-group">
+          <h4 class="insight-group__title">Hemodynamic analysis (fNIRS)</h4>
+          ${hemodynamics.available
+              ? `<ul class="insight-bullets">${hemodynamics.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`
+              : `<p class="insight-muted">${escapeHtml(hemodynamics.message)}</p>`}
+        </div>
+
+        <p class="insight-disclaimer">
+          Indicators use fixed rule-of-thumb ranges for these simplified tasks, not age- or sex-adjusted clinical norms,
+          and hemodynamic effects are exploratory within-session comparisons. This is a descriptive summary, not a diagnosis.
+        </p>
+      </div>`;
 }
 
 export function renderResultsPage(mountEl) {
@@ -47,12 +103,7 @@ export function renderResultsPage(mountEl) {
     const sampleCount = fnirs?.samples?.length ?? 0;
     const eventCount  = (fnirs?.markers?.length ?? 0) + (session.events?.length ?? 0);
 
-    const scoredResults = tests
-        .flatMap(t => t.results ?? [])
-        .filter(r => r.correct !== undefined && !r.falseStart);
-    const overallAcc = scoredResults.length
-        ? Math.round(scoredResults.filter(r => r.correct).length / scoredResults.length * 100)
-        : '—';
+    const insights = buildSessionInsights(session);
 
     mountEl.innerHTML = `
     <div class="anim-fade-in">
@@ -64,12 +115,11 @@ export function renderResultsPage(mountEl) {
             <span class="badge badge--neutral">ID: ${escapeHtml(participant.id)}</span>
             ${participant.age !== undefined && participant.age !== null && participant.age !== '' ? `<span class="badge badge--neutral">Age: ${escapeHtml(participant.age)}</span>` : ''}
             ${participant.sex ? `<span class="badge badge--neutral">${escapeHtml(SEX_LABELS[participant.sex] ?? participant.sex)}</span>` : ''}
-            ${participant.group ? `<span class="badge ${participant.group === 'adhd' ? 'badge--warning' : 'badge--info'}">${escapeHtml(GROUP_LABELS[participant.group] ?? participant.group)}</span>` : ''}
-            ${fnirs?.source?.simulated ? '<span class="badge badge--danger">Simulated fNIRS</span>' : ''}
           </div>
           ${!session.participantRedacted ? `
             <p style="font-size:0.8rem; color:var(--color-text-muted); margin-top:var(--space-xs);">
               Demographics and raw fNIRS samples stay available in this tab until you reload or close it - export all files you need before refreshing.
+              This is required by the GDPR (Regulation (EU) 2016/679): Art. 5(1)(c) data minimisation and Art. 5(1)(e) storage limitation - personal data are not stored longer than necessary.
             </p>
           ` : ''}
         </div>
@@ -90,20 +140,7 @@ export function renderResultsPage(mountEl) {
         </div>
       </div>
 
-      <div class="grid-3" style="margin:var(--space-xl) 0 var(--space-lg);">
-        <div class="card stat-block">
-          <span class="stat-block__value">${tests.length}</span>
-          <span class="stat-block__label">Tests completed</span>
-        </div>
-        <div class="card stat-block">
-          <span class="stat-block__value">${overallAcc}${typeof overallAcc === 'number' ? '%' : ''}</span>
-          <span class="stat-block__label">Pooled accuracy (${scoredResults.length} scored trials)</span>
-        </div>
-        <div class="card stat-block">
-          <span class="stat-block__value">${sampleCount.toLocaleString()}</span>
-          <span class="stat-block__label">fNIRS samples</span>
-        </div>
-      </div>
+      ${renderInsights(insights)}
 
       ${tests.map(({ testId, name, results = [] }, i) => {
         const entry       = TASK_REGISTRY[testId];
@@ -135,28 +172,6 @@ export function renderResultsPage(mountEl) {
           </div>
         `;
     }).join('')}
-
-      <div class="card" style="margin-top:var(--space-md);">
-        <h3 style="margin-bottom:var(--space-lg);">fNIRS Recording</h3>
-        <div class="results-metrics-grid">
-          <div class="stat-block">
-            <span class="stat-block__value">${sampleCount.toLocaleString()}</span>
-            <span class="stat-block__label">Samples</span>
-          </div>
-          <div class="stat-block">
-            <span class="stat-block__value">${fnirs?.markers?.length ?? 0}</span>
-            <span class="stat-block__label">Event markers</span>
-          </div>
-          <div class="stat-block">
-            <span class="stat-block__value">${typeof fnirs?.duration === 'number' ? (fnirs.duration / 1000).toFixed(1) + ' s' : '—'}</span>
-            <span class="stat-block__label">Duration</span>
-          </div>
-          <div class="stat-block">
-            <span class="stat-block__value">${fnirs?.quality?.gapCount ?? '—'}</span>
-            <span class="stat-block__label">Signal gaps</span>
-          </div>
-        </div>
-      </div>
 
     </div>
   `;
