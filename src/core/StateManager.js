@@ -2,7 +2,7 @@ const initialState = {
     participant: null,
     session:     null,
     fnirsStatus: 'disconnected',
-    fnirsMode:   'cortivision',
+    fnirsMode:   'simulator',
     fnirsUrl:    'ws://127.0.0.1:5732',
     currentTest: null,
     currentPage: 'home',

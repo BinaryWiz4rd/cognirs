@@ -1,6 +1,6 @@
 /**
 - Session setup page: participant metadata, fNIRS acquisition source
-- (Cortivision LSL WebSocket bridge, 50 Hz simulator, or WebSerial COM),
+- (50 Hz simulation without a device, Cortivision LSL WebSocket bridge, or WebSerial COM),
 - and cognitive task battery selection.
  */
 
@@ -10,6 +10,7 @@ import { SETUP_BATTERY, createTask } from '../../tasks/taskRegistry.js';
 import { fnirsDevice }               from '../../fnirs/FNIRSDevice.js';
 import { stateManager }              from '../../core/StateManager.js';
 import { toast }                     from '../components/Toast.js';
+import { enhanceSelect }             from '../components/CustomSelect.js';
 
 const GROUPS = ['Attention & Inhibition', 'Working Memory', 'Executive Function'];
 let draftMemory = {};
@@ -35,7 +36,7 @@ function clearDraft() {
 
 export function renderSetupPage(mountEl) {
     const initialState = stateManager.getState();
-    const initialMode  = initialState.fnirsMode ?? 'cortivision';
+    const initialMode  = initialState.fnirsMode ?? 'simulator';
     const initialUrl   = initialState.fnirsUrl ?? 'ws://127.0.0.1:5732';
 
     const groupedHtml = GROUPS.map(group => {
@@ -45,9 +46,9 @@ export function renderSetupPage(mountEl) {
         <div class="setup-group-title">${group}</div>
         <div class="setup-test-list">
           ${tests.map(t => `
-            <label class="setup-test-item">
+            <label class="setup-test-item" title="${t.label} — ${t.sub}">
               <input type="checkbox" class="test-checkbox" value="${t.id}" />
-              <div>
+              <div class="setup-test-item__body">
                 <span class="setup-test-item__label">${t.label}</span>
                 <span class="setup-test-item__sub">${t.sub}</span>
               </div>
@@ -115,20 +116,20 @@ export function renderSetupPage(mountEl) {
           <div class="card">
             <h3 style="margin-bottom: 4px;">fNIRS device</h3>
             <p style="font-size: 0.83rem; color: var(--color-text-muted); margin-bottom: var(--space-md);">
-              Connect via Cortivision LSL bridge, WebSerial COM, or the 50 Hz simulator.
+              Run without a device in simulation mode, or connect through the Cortivision LSL bridge or a WebSerial COM port.
             </p>
 
             <div class="setup-form">
               <div class="form-group">
                 <label class="form-label" for="fnirs-mode">Acquisition source</label>
                 <select class="select" id="fnirs-mode">
-                  <option value="cortivision" ${initialMode === 'cortivision' ? 'selected' : ''}>
-                    Cortivision / LSL Bridge (WebSocket)
+                  <option value="simulator" data-desc="Simulated 50 Hz stream for demos, training and testing. No hardware required." ${initialMode === 'simulator' ? 'selected' : ''}>
+                    Without fNIRS device (Simulation)
                   </option>
-                  <option value="simulator" ${initialMode === 'simulator' ? 'selected' : ''}>
-                    50 Hz Simulator (Offline)
+                  <option value="cortivision" data-desc="Live data from your device through the local LSL WebSocket bridge." ${initialMode === 'cortivision' ? 'selected' : ''}>
+                    Cortivision / LSL Bridge
                   </option>
-                  <option value="serial" ${initialMode === 'serial' ? 'selected' : ''}>
+                  <option value="serial" data-desc="Direct connection over a COM port (WebSerial, Chrome or Edge)." ${initialMode === 'serial' ? 'selected' : ''}>
                     WebSerial COM Port
                   </option>
                 </select>
@@ -184,6 +185,12 @@ export function renderSetupPage(mountEl) {
         });
     }
 
+    const selectWidgets = ['p-group', 'p-sex', 'fnirs-mode']
+        .map(id => document.getElementById(id))
+        .filter(Boolean)
+        .map(enhanceSelect);
+    const refreshSelects = () => selectWidgets.forEach(w => w.refresh());
+
     const modeSelect = document.getElementById('fnirs-mode');
     const urlGroup   = document.getElementById('fnirs-url-group');
     const urlInput   = document.getElementById('fnirs-url');
@@ -199,6 +206,7 @@ export function renderSetupPage(mountEl) {
             stateManager.unsubscribe(updateFnirsUI);
         }
         if (typeof unsubNav === 'function') unsubNav();
+        selectWidgets.forEach(w => w.destroy());
         mountEl.removeEventListener('input', saveDraft);
         mountEl.removeEventListener('change', saveDraft);
         unsubState = null;
@@ -242,6 +250,7 @@ export function renderSetupPage(mountEl) {
         if (modeSelect) {
             modeSelect.value    = fnirsMode ?? 'cortivision';
             modeSelect.disabled = isActive || fnirsStatus === 'connecting';
+            refreshSelects();
         }
         if (urlGroup) {
             urlGroup.style.display = (fnirsMode ?? 'cortivision') === 'cortivision' ? '' : 'none';
@@ -254,6 +263,10 @@ export function renderSetupPage(mountEl) {
             connectBtn.textContent = isActive ? 'Disconnect' : 'Connect';
         }
     };
+
+    if (!fnirsDevice.isConnected && fnirsDevice.activeMode !== modeSelect.value) {
+        fnirsDevice.setMode(modeSelect.value);
+    }
 
     updateFnirsUI();
     updateSelectedCount();
