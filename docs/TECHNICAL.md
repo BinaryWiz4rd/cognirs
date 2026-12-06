@@ -82,6 +82,7 @@ cognirs-dashboard/
 │   │   └── SessionExporter.js     # JSON, behavioral CSV, events CSV & fNIRS CSV builder
 │   ├── tasks/
 │   │   ├── BaseTask.js            # 3-phase lifecycle (instructions, demo, test)
+│   │   ├── BergCardSortingTask.js # BCST-64 (PEBL port): deck, rules, scoring, summary
 │   │   ├── ContinuousPerformanceTask.js
 │   │   ├── DigitSpanTask.js
 │   │   ├── GoNoGoTask.js
@@ -264,6 +265,7 @@ $$
 | `n-back` | `NBackTask` | 30 scored trials plus $n$ prime trials, 33% targets, 1500 ms stim, 500 ms ISI | `17` | `Space` (match $n$ back) | $n = 0$ matches `'X'`; includes fallback rules for $n \ge 3$ |
 | `digit-span` | `DigitSpanTask` | `forward` or `backward`, max 14 trials, start span 3, 800 ms digit, 400 ms ISI | `61` | `0-9`, `Backspace`, `Enter` | 2-up / 1-down adaptive staircase (span range `2–9`) |
 | `trail-making` | `TrailMakingTask` | Part `A` (`1..15`) or Part `B` (`1-A-2-B...`, 15 nodes) | `99` | Mouse click on nodes | Minimum Euclidean node spacing > 13% on 100×100 canvas |
+| `bcst` | `BergCardSortingTask` | 64 cards (first 64 trials of the BCST-128), run length 10, stops after 9 categories, 500 ms feedback, self-paced | `43` | Mouse click on a key card (`useMouse: false` -> keys `1`-`4`) | Port of PEBL `battery/bcst`; deck = 64 unique cards, random starting rule, perseveration by the PEBL criterion; feedback is color + glyph only |
 | `reaction-time` | `ReactionTimeTask` | `simple` or `choice`, 20 trials, 1000–2800 ms random ITI, 3000 ms max stim | `7` | `Space` / `ArrowLeft` `ArrowRight` | Ignores `e.repeat`; early ITI presses log `falseStart: true` and `reactionTime: null` without consuming a trial |
 
 ### Response semantics
@@ -271,6 +273,7 @@ $$
 - **The reaction time of a non-response is `null`.** An omission, a correct rejection, a timeout or an unanswered n-back/CPT trial stores `reactionTime: null` (exported as an empty CSV cell), never the elapsed trial duration. Digit Span and Trail Making store their own latency or total time.
 - **Key auto-repeat is ignored** for every task (`BaseTask._attachKey`), so a held key cannot register as a response.
 - Every task records exactly the configured number of trials with contiguous `trialIndex` values (N-Back counts its $n$ priming stimuli, so its first scored trial has index $n$). Reaction-time false starts carry `trialIndex: null` because they do not consume a trial.
+- **Berg Card Sorting is self-paced**: it has no response deadline, so it records no timeouts. It ends at the configured card count, or earlier only if `maxCategories` (9) categories are completed, which needs at least 90 cards and therefore cannot happen in the default 64-card form (6 categories at most). `ReactionTimeTask` still implements the `simple` variant, but it is no longer part of `SETUP_BATTERY`.
 - `TEST_ENDED` carries a copy of the results, so listeners cannot mutate the task's own data.
 - Stimulus durations and intervals are scheduled with `setTimeout`, and reaction times are measured with `performance.now()` at the handler (mouse tasks at the click handler), so timing has millisecond-level jitter and is not frame-aligned; use a hardware photodiode and response box if sub-frame accuracy is required.
 
@@ -285,6 +288,7 @@ $$
 - **N-Back:** hit rate, false alarm rate, misses, sensitivity $d^{\prime} = z(\text{HR}) - z(\text{FAR})$ with the **log-linear correction** $\text{HR} = (H + 0.5)/(N_{\text{targets}} + 1)$ and $\text{FAR} = (FA + 0.5)/(N_{\text{non-targets}} + 1)$ (Hautus, 1995), so perfect performance gives a finite value; $z$ is the Acklam rational inverse normal CDF (relative error below $1.2 \times 10^{-9}$). $d^{\prime}$ is `—` when there are no targets or no non-targets. Also mean hit RT and hit RT SD.
 - **Digit Span:** max span reached, trials correct, mean span.
 - **Reaction Time:** accuracy, mean RT, median RT, RT SD, false starts, timeout count.
+- **Berg Card Sorting (BCST-64):** categories completed / experienced, total errors, perseverative responses, perseverative errors, non-perseverative errors (each as count and % of trials, as in Fox et al., 2013), trials to first category, failure to maintain set, conceptual level responses, learning to learn, mean RT. Perseveration uses the PEBL criterion: any sort that would be correct under the *previous* rule counts, which is more liberal than the WCST manual. All statistics are derived from the per-trial fields (`rule`, `category`, `run`, `runBefore`, `perseverativeResponse`, ...), so they can be recomputed from the CSV.
 - **Trail Making:** total completion time (s), sequence error count.
 
 ### Exported files (`src/session/SessionExporter.js`)
@@ -296,7 +300,7 @@ When `fnirs.source.simulated` is true, every file name gets a `_SIMULATED` suffi
 1. **`cognirs_session_<id8>[_SIMULATED].json`** - Full raw session dump (`schemaVersion: 2`): `id`, `startTime`, `endTime`, `participant`, `environment`, `battery`, `fnirsPreflight`, `events`, `tests` (each with `testId`, `name`, `config`, `results`) and `fnirs` (`source`, `quality`, `startWallTime`, `startPerfTime`, `samples`, `markers`, `duration`).
 2. **`cognirs_behavioral_<id8>[_SIMULATED].csv`** - One row per trial across all completed tasks. Inapplicable boolean fields export as empty cells (`''`), booleans as `1`/`0`, and the reaction time of a non-response (omission, correct rejection, timeout, unanswered trial, false start) as an **empty cell**; there is no `-1` sentinel:
    ```csv
-   sessionId,participantId,group,sex,age,fnirsSimulated,testId,testName,variant,nLevel,trialIndex,correct,reactionTime_ms,timedOut,falseStart,itiElapsedMs,errors,isTarget,isGo,congruent,span,hit,miss,falseAlarm,commission,omission,correctRejection,key,side,letter,response
+   sessionId,participantId,group,sex,age,fnirsSimulated,testId,testName,variant,nLevel,trialIndex,correct,reactionTime_ms,timedOut,falseStart,itiElapsedMs,errors,isTarget,isGo,congruent,span,hit,miss,falseAlarm,commission,omission,correctRejection,key,side,letter,response,rule,lastRule,category,cardColor,cardShape,cardNumber,perseverativeResponse,perseverativeError,uniqueError
    ```
 3. **`cognirs_fnirs_<id8>[_SIMULATED].csv`** - Time-sorted stream of concentration samples only; markers are **not** interleaved, so every standard CSV reader parses it:
    ```csv

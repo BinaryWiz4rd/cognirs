@@ -32,6 +32,8 @@ export const SessionExporter = {
                 'span', 'hit', 'miss', 'falseAlarm',
                 'commission', 'omission', 'correctRejection',
                 'key', 'side', 'letter', 'response',
+                'rule', 'lastRule', 'category', 'cardColor', 'cardShape', 'cardNumber',
+                'perseverativeResponse', 'perseverativeError', 'uniqueError',
             ].join(',') + '\n',
         ];
 
@@ -78,6 +80,15 @@ export const SessionExporter = {
                     r.side ?? '',
                     r.letter ?? '',
                     responseVal,
+                    r.rule ?? '',
+                    r.lastRule ?? '',
+                    r.category ?? '',
+                    r.cardColor ?? '',
+                    r.cardShape ?? '',
+                    r.cardNumber ?? '',
+                    _bool(r.perseverativeResponse),
+                    _bool(r.perseverativeError),
+                    _bool(r.uniqueError),
                 ].map(_escapeCSV);
 
                 chunks.push(row.join(',') + '\n');

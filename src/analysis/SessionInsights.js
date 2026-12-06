@@ -10,6 +10,7 @@
 
 import { DataUtils }                from '../utils/DataUtils.js';
 import { computeDPrime }            from '../tasks/taskRegistry.js';
+import { summarizeBcst }            from '../tasks/BergCardSortingTask.js';
 import { analyzeHemodynamics, RESPONSE_EFFECT_SIZE } from './HemodynamicAnalysis.js';
 
 export const LEVEL = { STRONG: 'strong', TYPICAL: 'typical', WEAK: 'weak' };
@@ -214,6 +215,29 @@ function indicatorTrail(tests) {
     return out[0];
 }
 
+/**
+ * Reference points: first-64-trial means of the museum sample in Fox et al. (2013), PLoS ONE 8(5): e63885,
+ * Table 1 (total errors 30.8 %, perseverative errors 12.9 % SD 8.7). "Strong" is at the sample mean,
+ * "needs work" about one SD above it. Not clinical norms.
+ */
+function indicatorBcst(t) {
+    const r = t.results ?? [];
+    if (r.length < 10) return null;
+    const s = summarizeBcst(r);
+    const errPct  = pctOf(s.errors, s.trials);
+    const persPct = pctOf(s.perseverativeErrors, s.trials);
+    return {
+        id: 'bcst', area: 'Set-shifting & perseveration (Berg Card Sorting)', domain: 'Executive Function',
+        testIds: ['bcst'],
+        level: combine([
+            grade(persPct, { strong: 13, weak: 22, higherIsBetter: false }),
+            grade(errPct,  { strong: 31, weak: 46, higherIsBetter: false }),
+        ]),
+        detail: `perseverative errors ${fmtPct(persPct)}, total errors ${fmtPct(errPct)}, ${s.categoriesCompleted} categor${s.categoriesCompleted === 1 ? 'y' : 'ies'} completed`,
+        tip: TIPS.flexibility,
+    };
+}
+
 function indicatorReaction(tests, variant) {
     const t = tests.find((x) => x.testId === 'reaction-time' && x.config?.variant === variant);
     if (!t) return null;
@@ -249,7 +273,7 @@ export function buildIndicators(tests = []) {
         indicatorDigitSpan(tests, 'forward'),
         indicatorDigitSpan(tests, 'backward'),
         indicatorTrail(tests),
-        indicatorReaction(tests, 'simple'),
+        byId('bcst') ? indicatorBcst(byId('bcst')) : null,
         indicatorReaction(tests, 'choice'),
     ].filter((i) => i && i.level);
 }

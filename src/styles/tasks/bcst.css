@@ -1,0 +1,155 @@
+:root {
+    --bcst-red:    var(--stroop-red);
+    --bcst-green:  var(--stroop-green);
+    --bcst-blue:   var(--stroop-blue);
+    --bcst-yellow: #e0a815;
+}
+
+.bcst-arena {
+    flex-direction: column;
+    gap: var(--space-xl);
+    padding: var(--space-xl) var(--space-lg);
+}
+
+.bcst-keys {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-lg);
+    width: 100%;
+}
+
+.bcst-pile,
+.bcst-card {
+    position: relative;
+    width: clamp(72px, 13vw, 104px);
+    aspect-ratio: 100 / 140;
+    background: var(--color-surface);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}
+
+.bcst-pile {
+    padding: 0;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    transition: border-color 0.12s ease, background 0.12s ease,
+                box-shadow 0.12s ease, transform 0.12s ease;
+}
+
+.bcst-pile:hover {
+    border-color: var(--color-primary);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+}
+
+.bcst-pile:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+}
+
+.bcst-pile--correct,
+.bcst-pile--correct:hover {
+    border-color: var(--color-success);
+    background: var(--color-success-bg);
+    box-shadow: 0 0 0 6px rgba(45, 158, 107, 0.15);
+    transform: none;
+}
+
+.bcst-pile--wrong,
+.bcst-pile--wrong:hover {
+    border-color: var(--color-danger);
+    background: var(--color-danger-bg);
+    box-shadow: 0 0 0 6px rgba(196, 57, 74, 0.15);
+    transform: none;
+}
+
+.bcst-pile--correct::after,
+.bcst-pile--wrong::after {
+    position: absolute;
+    top: -11px;
+    right: -11px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 22px;
+    text-align: center;
+}
+
+.bcst-pile--correct::after { content: '✓'; background: var(--color-success); }
+.bcst-pile--wrong::after   { content: '✕'; background: var(--color-danger); }
+
+.bcst-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.bcst-pile__idx {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -26px;
+    font-size: 0.82rem;
+    color: var(--color-text-muted);
+    text-align: center;
+}
+
+.bcst-arena--keys .bcst-pile { cursor: default; }
+.bcst-arena--keys .bcst-pile:hover { transform: none; box-shadow: var(--shadow-sm); border-color: var(--color-border-strong); }
+
+.bcst-deck {
+    display: flex;
+    justify-content: center;
+    min-height: 146px;
+}
+
+.bcst-card { cursor: default; }
+.bcst-card--hidden { visibility: hidden; }
+.bcst-card--deal   { animation: bcstDeal 0.18s ease; }
+
+@keyframes bcstDeal {
+    from { transform: translateY(-10px); opacity: 0.3; }
+    to   { transform: translateY(0);     opacity: 1; }
+}
+
+/* Demo preview */
+
+.demo-bcst {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-lg);
+    padding: var(--space-lg);
+    width: 100%;
+}
+
+.demo-bcst__piles {
+    display: flex;
+    gap: var(--space-md);
+}
+
+.demo-bcst__pile,
+.demo-bcst__card {
+    position: relative;
+    width: 62px;
+    aspect-ratio: 100 / 140;
+    background: var(--color-surface);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    transition: border-color 0.18s, background 0.18s, box-shadow 0.18s;
+}
+
+.demo-bcst__pile--hover   { border-color: var(--color-primary); box-shadow: var(--shadow-md); }
+.demo-bcst__pile--correct { border-color: var(--color-success); background: var(--color-success-bg); box-shadow: 0 0 0 5px rgba(45, 158, 107, 0.15); }
+.demo-bcst__pile--wrong   { border-color: var(--color-danger);  background: var(--color-danger-bg);  box-shadow: 0 0 0 5px rgba(196, 57, 74, 0.15); }
+
+.demo-bcst__deck { min-height: 88px; display: flex; justify-content: center; }
+
+.demo-bcst__card         { visibility: hidden; }
+.demo-bcst__card--in     { visibility: visible; animation: bcstDeal 0.2s ease; }
+.demo-bcst__card--out    { visibility: hidden; }

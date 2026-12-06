@@ -5,6 +5,7 @@ import { NBackTask }                 from './NBackTask.js';
 import { DigitSpanTask }             from './DigitSpanTask.js';
 import { ReactionTimeTask }          from './ReactionTimeTask.js';
 import { TrailMakingTask }           from './TrailMakingTask.js';
+import { BergCardSortingTask, summarizeBcst } from './BergCardSortingTask.js';
 import { DataUtils }                 from '../utils/DataUtils.js';
 
 function pct(arr, predicate) {
@@ -210,6 +211,39 @@ export const TASK_REGISTRY = {
         },
     },
 
+    'bcst': {
+        label: 'Berg Card Sorting Test',
+        create: (cfg) => new BergCardSortingTask(cfg),
+        buildMetrics: (results) => {
+            const s = summarizeBcst(results);
+            if (!s.trials) {
+                return [
+                    'Categories completed', 'Total errors', 'Perseverative responses', 'Perseverative errors',
+                    'Non-perseverative errors', 'Trials to 1st category', 'Failure to maintain set',
+                    'Conceptual level responses', 'Learning to learn', 'Mean RT',
+                ].map((label) => ({ label, value: '—' }));
+            }
+            const withPct = (n) => `${n} (${Math.round((n / s.trials) * 100)}%)`;
+
+            return [
+                { label: 'Categories completed',       value: `${s.categoriesCompleted} / ${s.categoriesExperienced}`, note: 'Completed / experienced' },
+                { label: 'Total errors',               value: withPct(s.errors) },
+                { label: 'Perseverative responses',    value: withPct(s.perseverativeResponses), note: 'PEBL criterion (liberal)' },
+                { label: 'Perseverative errors',       value: withPct(s.perseverativeErrors),    note: 'PEBL criterion (liberal)' },
+                { label: 'Non-perseverative errors',   value: withPct(s.nonPerseverativeErrors) },
+                { label: 'Trials to 1st category',     value: s.trialsToFirstCategory ?? '—' },
+                { label: 'Failure to maintain set',    value: s.failureToMaintainSet, note: 'Error after 5+ correct in a row' },
+                { label: 'Conceptual level responses', value: withPct(s.conceptualLevelResponses), note: 'Correct runs of 3 or more' },
+                {
+                    label: 'Learning to learn',
+                    value: s.learningToLearn === null ? '—' : `${s.learningToLearn > 0 ? '+' : ''}${s.learningToLearn.toFixed(1)} pp`,
+                    note:  'Mean change in % errors per category; negative = improving',
+                },
+                { label: 'Mean RT',                    value: DataUtils.formatMs(meanRT(results)) },
+            ];
+        },
+    },
+
     'trail-making': {
         label: 'Trail Making Test',
         create: (cfg) => new TrailMakingTask(cfg),
@@ -239,7 +273,7 @@ export const SETUP_BATTERY = [
     { id: 'digit-bwd', taskId: 'digit-span',    config: { variant: 'backward' },  label: 'Digit Span - Backward',           sub: 'Adaptive · verbal WM reverse recall',            group: 'Working Memory' },
     { id: 'tmt-a',     taskId: 'trail-making',  config: { variant: 'A' },         label: 'Trail Making - Part A',           sub: '15 nodes · processing speed',                    group: 'Executive Function' },
     { id: 'tmt-b',     taskId: 'trail-making',  config: { variant: 'B' },         label: 'Trail Making - Part B',           sub: '15 nodes · cognitive flexibility',               group: 'Executive Function' },
-    { id: 'rt-simple', taskId: 'reaction-time', config: { variant: 'simple' },    label: 'Reaction Time - Simple',          sub: '20 trials · psychomotor speed',                  group: 'Executive Function' },
+    { id: 'bcst',      taskId: 'bcst',          config: {},                       label: 'Berg Card Sorting (BCST-64)',     sub: '64 cards · set-shifting & perseveration',        group: 'Executive Function' },
     { id: 'rt-choice', taskId: 'reaction-time', config: { variant: 'choice' },    label: 'Reaction Time - Choice',          sub: '20 trials · response selection speed',           group: 'Executive Function' },
 ];
 

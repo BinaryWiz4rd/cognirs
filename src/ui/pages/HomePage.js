@@ -18,8 +18,8 @@ const DOMAINS = [
     },
     {
         name: 'Executive Function',
-        desc: 'Measures visual scanning speed, cognitive set-shifting, and simple vs. two-choice psychomotor latency.',
-        tasks: 'Trail Making (Part A & B), Reaction Time (Simple & Choice)',
+        desc: 'Measures visual scanning speed, cognitive set-shifting, rule learning with perseveration, and two-choice psychomotor latency.',
+        tasks: 'Trail Making (Part A & B), Berg Card Sorting (BCST-64), Reaction Time (Choice)',
     },
 ];
 
