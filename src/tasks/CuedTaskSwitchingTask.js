@@ -1,64 +1,76 @@
 /**
- * Cued Task Switching (letter / number) with task-rule congruency.
+ * Cued Task Switching - Letter/Number.
  *
- * Measures cognitive flexibility, task-set switching and interference control
- * from the competing (irrelevant) task rule.
+ * This task measures cognitive flexibility, task-switching ability and
+ * interference control. Participants are shown a letter-number pair
+ * (e.g. "A3") and a cue indicating which element to classify. They must
+ * decide whether the letter is a vowel or consonant, or whether the
+ * number is odd or even, depending on the cue.
  *
- * A bivalent stimulus (one letter + one digit, e.g. "A3") appears after a task
- * cue ("ATTEND LETTER" or "ATTEND NUMBER"). Both tasks share the same two
- * response keys, so every stimulus is either
- *   congruent    - both rules map to the same key  (e.g. "1A": odd + vowel -> left)
- *   incongruent  - the irrelevant rule maps to the other key ("2A")
- * The slowing on incongruent trials is the task rule congruency effect (TRCE);
- * RT(switch) - RT(repeat) is the switch cost.
+ * A trial is congruent when both task rules indicate the same response
+ * and incongruent when they indicate different responses. The difference
+ * in reaction time between these conditions is called the Task Rule
+ * Congruency Effect (TRCE). The difference between switch and repeat
+ * trials is referred to as switch cost.
  *
+ * ---------------------------------------------------------------------------
  * REFERENCE
- *   Bugg, J. M., & Braver, T. S. (2016). Proactive control of irrelevant task
- *   rules during cued task-switching. Psychological Research, 80(5), 860-876.
- *   doi:10.1007/s00426-015-0686-5
+ * ---------------------------------------------------------------------------
  *
- *   Further sources cited by the article and used for the design:
- *   - Sudevan & Taylor (1987): first demonstration of the TRCE.
- *   - Meiran & Kessler (2008): task rule congruency effect in task switching.
- *   - Wendt & Kiesel (2008): TRCE is larger on switch than on repeat trials.
+ * [1] Bugg, J. M., & Braver, T. S. (2016). Proactive control of irrelevant
+ *     task rules during cued task-switching. Psychological Research,
+ *     80(5), 860–876. doi:10.1007/s00426-015-0686-5
  *
- * PARAMETERS TAKEN FROM THE ARTICLE (Experiments 1 and 3, bivalent letter-number stimuli)
- *   Stimuli        16 letter-number pairs: letters A, B, E, D (2 vowels, 2 consonants),
- *                  digits 1-4 (2 odd, 2 even), letter on the left or right of the digit
- *                  (1A A1 2A A2 1B B1 2B B2 3E E3 4E E4 3D D3 4D D4); half of them
- *                  congruent and half incongruent for every key mapping.
- *   Tasks          letter task (vowel / consonant) and number task (odd / even),
- *                  two response keys shared by both tasks.
- *   Orientation    rules and key mappings are taught beforehand (instructions + preview screens)
- *                  and are NOT displayed during the test blocks.
- *   Practice       practice trials with feedback (article: 8; 6 here); on an incorrect trial the task rules
- *                  are shown again as a reminder (Experiment 1 procedure). Practice is not recorded.
- *   Mappings       4 category-response mappings (vowel left|right x odd left|right),
- *                  to be counterbalanced across participants (config.mapping 0-3).
- *   Trial events   fixation 300 ms -> task cue 500 ms -> cue-stimulus interval ->
- *                  target (inside a frame) until response -> blank response-stimulus interval.
- *   CSI            1500 ms (the Experiment 3 value; Experiments 1 and 2 used 3000 and 2000 ms).
- *                  Long enough for proactive preparation of the cued task rule.
- *   Proportion     75% congruent / 25% incongruent (the "mostly congruent" list of
- *                  Experiments 1 and 3, in which a TRCE of ~60 ms was observed).
- *   Switching      ~50% switch trials, tasks randomly intermixed, letter and number
- *                  cues equally frequent.
- *   Max RT         3000 ms (RTs >= 3000 ms were treated as outliers in the article).
- *   Scoring        TRCE = RT(incongruent) - RT(congruent); switch cost = RT(switch) - RT(repeat);
- *                  RTs <= 200 ms or >= 3000 ms, error trials and trials following an error
- *                  are excluded from the RT means (as in the article); error-rate TRCE is
- *                  also reported.
+ *     Main reference for the task design, stimuli, experimental procedure
+ *     and congruency effects. Additional background is provided by
+ *     Sudevan & Taylor (1987), Meiran & Kessler (2008) and Wendt & Kiesel
+ *     (2008), as discussed in [1].
  *
- * ADAPTATIONS FOR THE COGNIRS BATTERY (not in the article)
- *   - 40 test trials in a single block (article: 192 per block) and 6 practice trials
- *     (article: 8) to fit a ~3 minute slot comparable to the other tests.
- *   - Response-stimulus interval 600 ms and colour-only feedback on the frame
- *     (article: 1700 ms blank, no feedback in Experiments 1-2).
- *   - Arrow keys instead of the "a" / "l" keys.
- *   - A short "Practice" label is shown above the frame during practice only, and the
- *     practice has its own progress bar, and the test bar restarts from 0.
- *   - The article's list-wide proportion congruence and incentive manipulations
- *     (Experiments 1-3 between-block factors) are not applied; one list is used.
+ * ---------------------------------------------------------------------------
+ * PARAMETERS AND SCORING
+ * ---------------------------------------------------------------------------
+ *
+ * - Stimuli: 16 letter-number combinations using A, B, E, D and digits
+ *   1–4, with both congruent and incongruent combinations.
+ * - Tasks: vowel/consonant classification and odd/even classification,
+ *   sharing two response keys.
+ * - Response mappings: four possible mapping combinations, selected
+ *   using `mapping` (0–3).
+ * - Trial sequence: fixation (300 ms), task cue (500 ms), CSI (1500 ms),
+ *   target until response, followed by a response-stimulus interval.
+ * - Congruency: 75% congruent and 25% incongruent trials.
+ * - Switching: approximately 50% switch trials, with both tasks occurring
+ *   equally often.
+ * - Practice: six feedback-based trials, excluded from final results.
+ * - Maximum RT: 3000 ms.
+ *
+ * Performance is evaluated using:
+ * - TRCE: mean RT(incongruent) - mean RT(congruent).
+ * - Switch cost: mean RT(switch) - mean RT(repeat).
+ * - Error-rate TRCE: difference in error rates between congruent and
+ *   incongruent trials.
+ *
+ * Reaction-time calculations exclude incorrect responses, trials following
+ * an error, responses ≤ 200 ms and responses ≥ 3000 ms, following [1].
+ *
+ * ---------------------------------------------------------------------------
+ * ADAPTATIONS AND IMPLEMENTATION NOTES
+ * ---------------------------------------------------------------------------
+ *
+ * The original procedure was adapted to fit the Cognirs test battery:
+ *
+ * - 40 test trials instead of 192 per block, and six practice trials
+ *   instead of eight.
+ * - Response-stimulus interval reduced to 600 ms.
+ * - Colour-based visual feedback displayed on the stimulus frame.
+ * - Arrow keys used instead of the original A and L keys.
+ * - Separate practice and test progress bars, with a practice label
+ *   displayed only during training.
+ * - The original list-wide congruency and incentive manipulations are
+ *   not included; a single stimulus list is used.
+ *
+ * These changes were made to match the dashboard's design and test
+ * duration.
  */
 
 import { BaseTask }     from './BaseTask.js';
