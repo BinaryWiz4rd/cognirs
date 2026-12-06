@@ -27,13 +27,14 @@ export const SessionExporter = {
                 'sessionId', 'participantId', 'group', 'sex', 'age', 'fnirsSimulated',
                 'testId', 'testName', 'variant', 'nLevel', 'trialIndex',
                 'correct', 'reactionTime_ms', 'timedOut',
-                'falseStart', 'itiElapsedMs', 'errors',
+                'errors',
                 'isTarget', 'isGo', 'congruent',
                 'span', 'hit', 'miss', 'falseAlarm',
                 'commission', 'omission', 'correctRejection',
-                'key', 'side', 'letter', 'response',
+                'key', 'letter', 'response',
                 'rule', 'lastRule', 'category', 'cardColor', 'cardShape', 'cardNumber',
                 'perseverativeResponse', 'perseverativeError', 'uniqueError',
+                'cue', 'isSwitch', 'stimulus',
             ].join(',') + '\n',
         ];
 
@@ -63,8 +64,6 @@ export const SessionExporter = {
                         ? +r.reactionTime.toFixed(2)
                         : '',
                     _bool(r.timedOut),
-                    _bool(r.falseStart),
-                    r.itiElapsedMs ?? '',
                     r.errors ?? '',
                     _bool(r.isTarget),
                     _bool(r.isGo),
@@ -77,7 +76,6 @@ export const SessionExporter = {
                     _bool(r.omission),
                     _bool(r.correctRejection),
                     r.key ?? '',
-                    r.side ?? '',
                     r.letter ?? '',
                     responseVal,
                     r.rule ?? '',
@@ -89,6 +87,9 @@ export const SessionExporter = {
                     _bool(r.perseverativeResponse),
                     _bool(r.perseverativeError),
                     _bool(r.uniqueError),
+                    r.cue ?? '',
+                    _bool(r.isSwitch),
+                    r.stimulus ?? '',
                 ].map(_escapeCSV);
 
                 chunks.push(row.join(',') + '\n');
@@ -221,12 +222,6 @@ function _resolveVariant(testEntry, trial, nLevel) {
             if (typeof trial.isBack === 'boolean') return trial.isBack ? 'backward' : 'forward';
             if (/backward/i.test(testEntry.name ?? '')) return 'backward';
             if (/forward/i.test(testEntry.name ?? '')) return 'forward';
-            return '';
-        case 'reaction-time':
-            if (trial.side === 'center') return 'simple';
-            if (trial.side === 'left' || trial.side === 'right') return 'choice';
-            if (/choice/i.test(testEntry.name ?? '')) return 'choice';
-            if (/simple/i.test(testEntry.name ?? '')) return 'simple';
             return '';
         default:
             return '';

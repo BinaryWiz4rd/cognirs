@@ -147,7 +147,7 @@ export function renderResultsPage(mountEl) {
         const label       = name || entry?.label || testId;
         const metrics     = entry ? entry.buildMetrics(results) : [];
         const totalTrials = results.length;
-        const scoredCount = results.filter(r => r.correct !== undefined && !r.falseStart).length;
+        const scoredCount = results.filter(r => r.correct !== undefined).length;
         const trialBadge  = scoredCount < totalTrials
             ? `${scoredCount} scored / ${totalTrials} trials`
             : `${scoredCount} trials`;

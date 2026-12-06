@@ -7,7 +7,6 @@ import { requestNavigation } from '../../src/core/navigation.js';
 import { eventBus, EVENTS } from '../../src/core/EventBus.js';
 import { stateManager } from '../../src/core/StateManager.js';
 import { GoNoGoTask } from '../../src/tasks/GoNoGoTask.js';
-import { ReactionTimeTask } from '../../src/tasks/ReactionTimeTask.js';
 
 describe('session ownership and navigation', () => {
     let mount;

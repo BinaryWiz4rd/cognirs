@@ -11,6 +11,7 @@
 import { DataUtils }                from '../utils/DataUtils.js';
 import { computeDPrime }            from '../tasks/taskRegistry.js';
 import { summarizeBcst }            from '../tasks/BergCardSortingTask.js';
+import { summarizeTaskSwitching }   from '../tasks/CuedTaskSwitchingTask.js';
 import { analyzeHemodynamics, RESPONSE_EFFECT_SIZE } from './HemodynamicAnalysis.js';
 
 export const LEVEL = { STRONG: 'strong', TYPICAL: 'typical', WEAK: 'weak' };
@@ -32,8 +33,6 @@ const TIPS = {
         'Practise task-switching (alternating rules or categories), plan the next step before moving and learn new skills that require changing strategy.',
     speed:
         'Aerobic exercise, enough sleep and short visual-scanning practice tend to help processing speed.',
-    psychomotor:
-        'Keep a steady pace, avoid testing when tired, and practise rhythm / timing activities to improve speed and consistency.',
 };
 
 const KEEP = 'Good result! Keep it up with regular practice.';
@@ -238,28 +237,31 @@ function indicatorBcst(t) {
     };
 }
 
-function indicatorReaction(tests, variant) {
-    const t = tests.find((x) => x.testId === 'reaction-time' && x.config?.variant === variant);
-    if (!t) return null;
-    const stim = (t.results ?? []).filter((x) => !x.falseStart);
-    const hits = stim.filter((x) => x.correct && !x.timedOut);
-    const rts = validRTs(hits);
-    if (rts.length < 3) return null;
-    const mean = DataUtils.mean(rts);
-    const sd = DataUtils.std(rts);
-    const cv = sd !== null && mean > 0 ? sd / mean : null;
-    const simple = variant === 'simple';
+/**
+ * Reference points: Bugg & Braver (2016), Psychological Research 80(5), Experiment 1 (mostly congruent list):
+ * task rule congruency effect ~64 ms, switch cost ~43 ms, error rate ~3.6 % congruent vs ~9.6 % incongruent.
+ * "Strong" is at about the article mean; "needs work" is roughly double the TRCE or a clearly larger switch cost.
+ * Not clinical norms.
+ */
+function indicatorTaskSwitching(t) {
+    const r = t.results ?? [];
+    if (r.length < 10) return null;
+    const s = summarizeTaskSwitching(r);
+    if (s.accuracy === null) return null;
+    const acc = s.accuracy * 100;
+    const parts = [`accuracy ${fmtPct(acc)}`];
+    if (s.trce !== null)       parts.push(`congruency effect ${Math.round(s.trce)} ms`);
+    if (s.switchCost !== null) parts.push(`switch cost ${Math.round(s.switchCost)} ms`);
     return {
-        id: `rt-${variant}`,
-        area: simple ? 'Psychomotor speed (simple reaction time)' : 'Response selection speed (choice reaction time)',
-        domain: 'Executive Function',
-        testIds: [simple ? 'rt-simple' : 'rt-choice'],
+        id: 'task-switching', area: 'Task switching & rule interference (Cued Task Switching)', domain: 'Executive Function',
+        testIds: ['task-switching'],
         level: combine([
-            grade(mean, simple ? { strong: 280, weak: 400, higherIsBetter: false } : { strong: 450, weak: 650, higherIsBetter: false }),
-            grade(cv, { strong: 0.2, weak: 0.35, higherIsBetter: false }),
+            grade(acc,           { strong: 92,  weak: 80 }),
+            grade(s.trce,        { strong: 65,  weak: 150, higherIsBetter: false }),
+            grade(s.switchCost,  { strong: 45,  weak: 120, higherIsBetter: false }),
         ]),
-        detail: `mean ${Math.round(mean)} ms${cv !== null ? `, consistency CV ${(cv * 100).toFixed(0)}%` : ''}`,
-        tip: TIPS.psychomotor,
+        detail: parts.join(', '),
+        tip: TIPS.flexibility,
     };
 }
 
@@ -274,7 +276,7 @@ export function buildIndicators(tests = []) {
         indicatorDigitSpan(tests, 'backward'),
         indicatorTrail(tests),
         byId('bcst') ? indicatorBcst(byId('bcst')) : null,
-        indicatorReaction(tests, 'choice'),
+        byId('task-switching') ? indicatorTaskSwitching(byId('task-switching')) : null,
     ].filter((i) => i && i.level);
 }
 

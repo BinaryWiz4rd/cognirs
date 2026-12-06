@@ -207,9 +207,10 @@ describe('BergCardSortingTask flow', () => {
 });
 
 describe('BCST battery, metrics, insights and export', () => {
-    it('replaces Reaction Time (Simple) with BCST in the executive-function group', () => {
+    it('puts BCST and Cued Task Switching in the executive-function group', () => {
         expect(SETUP_BATTERY.find((t) => t.id === 'rt-simple')).toBeUndefined();
-        expect(SETUP_BATTERY.find((t) => t.id === 'rt-choice')).toBeDefined();
+        expect(SETUP_BATTERY.find((t) => t.id === 'rt-choice')).toBeUndefined();
+        expect(SETUP_BATTERY.find((t) => t.id === 'cued-switch')).toMatchObject({ taskId: 'task-switching', group: 'Executive Function' });
         const entry = SETUP_BATTERY.find((t) => t.id === 'bcst');
         expect(entry).toMatchObject({ taskId: 'bcst', group: 'Executive Function' });
         expect(createTask('bcst', entry.config)).toBeInstanceOf(BergCardSortingTask);

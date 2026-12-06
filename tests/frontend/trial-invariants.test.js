@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { GoNoGoTask } from '../../src/tasks/GoNoGoTask.js';
 import { ContinuousPerformanceTask } from '../../src/tasks/ContinuousPerformanceTask.js';
 import { NBackTask } from '../../src/tasks/NBackTask.js';
+import { CuedTaskSwitchingTask } from '../../src/tasks/CuedTaskSwitchingTask.js';
 import { eventBus, EVENTS } from '../../src/core/EventBus.js';
 
 function runToCompletion(task, box, { respond } = {}) {
@@ -57,6 +58,38 @@ describe('trial accounting invariants', () => {
     it('cpt records every configured trial', () => {
         const ended = runToCompletion(new ContinuousPerformanceTask({ trials: 20 }), box);
         expectContiguous(ended.results, 20);
+    });
+
+    it('cued task switching records every configured trial, with null RT on timeouts', () => {
+        const ended = runToCompletion(new CuedTaskSwitchingTask({ trials: 12 }), box);
+        expectContiguous(ended.results, 12);
+        ended.results.forEach((r) => {
+            expect(r.timedOut).toBe(true);
+            expect(r.reactionTime).toBeNull();
+        });
+    });
+
+    it('cued task switching records numeric RTs and previous-trial correctness for answered trials', () => {
+        const task = new CuedTaskSwitchingTask({ trials: 10 });
+        let ended = null;
+        const off = eventBus.on(EVENTS.TEST_ENDED, (p) => { ended = p; });
+        task.mount(box);
+        task.setup();
+        for (let i = 0; i < 20000 && !ended; i++) {
+            vi.advanceTimersByTime(50);
+            if (task._phase === 'stimulus') {
+                document.dispatchEvent(new KeyboardEvent('keydown', { code: task._current.correctKey === 'left' ? 'ArrowLeft' : 'ArrowRight' }));
+            }
+        }
+        off();
+        expectContiguous(ended.results, 10);
+        ended.results.forEach((r) => {
+            expect(r.correct).toBe(true);
+            expect(typeof r.reactionTime).toBe('number');
+        });
+        expect(ended.results[0].previousCorrect).toBeNull();
+        expect(ended.results[1].previousCorrect).toBe(true);
+        expect(ended.results[0].isSwitch).toBeNull();
     });
 
     it('n-back records every configured non-prime trial', () => {

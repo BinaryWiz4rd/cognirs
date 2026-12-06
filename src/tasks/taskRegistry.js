@@ -3,7 +3,7 @@ import { GoNoGoTask }                from './GoNoGoTask.js';
 import { ContinuousPerformanceTask } from './ContinuousPerformanceTask.js';
 import { NBackTask }                 from './NBackTask.js';
 import { DigitSpanTask }             from './DigitSpanTask.js';
-import { ReactionTimeTask }          from './ReactionTimeTask.js';
+import { CuedTaskSwitchingTask, summarizeTaskSwitching } from './CuedTaskSwitchingTask.js';
 import { TrailMakingTask }           from './TrailMakingTask.js';
 import { BergCardSortingTask, summarizeBcst } from './BergCardSortingTask.js';
 import { DataUtils }                 from '../utils/DataUtils.js';
@@ -191,22 +191,23 @@ export const TASK_REGISTRY = {
         },
     },
 
-    'reaction-time': {
-        label: 'Reaction Time',
-        create: (cfg) => new ReactionTimeTask(cfg),
+    'task-switching': {
+        label: 'Cued Task Switching',
+        create: (cfg) => new CuedTaskSwitchingTask(cfg),
         buildMetrics: (results) => {
-            const falseStarts    = results.filter((r) => r.falseStart);
-            const stimulusTrials = results.filter((r) => !r.falseStart);
-            const hits           = stimulusTrials.filter((r) => r.correct && !r.timedOut);
-            const rts            = validRTs(hits);
+            const s = summarizeTaskSwitching(results);
+            const pctOrDash = (v) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '—');
+            const msOrDash  = (v) => (typeof v === 'number' ? DataUtils.formatMs(v) : '—');
 
             return [
-                { label: 'Accuracy',            value: pct(stimulusTrials, (r) => r.correct) },
-                { label: 'Mean RT',             value: DataUtils.formatMs(meanRT(hits)) },
-                { label: 'Median RT',           value: DataUtils.formatMs(rts.length ? DataUtils.median(rts) : null) },
-                { label: 'RT variability (SD)', value: DataUtils.formatMs(stdRT(hits)) },
-                { label: 'False starts',        value: falseStarts.length, note: 'Anticipatory ITI presses' },
-                { label: 'Timeouts',            value: stimulusTrials.filter((r) => r.timedOut).length },
+                { label: 'Overall accuracy',      value: pctOrDash(s.accuracy) },
+                { label: 'Congruent accuracy',    value: pctOrDash(s.accuracyCong) },
+                { label: 'Incongruent accuracy',  value: pctOrDash(s.accuracyIncong) },
+                { label: 'Mean RT (congruent)',   value: msOrDash(s.rtCong) },
+                { label: 'Mean RT (incongruent)', value: msOrDash(s.rtIncong) },
+                { label: 'Task rule congruency effect', value: msOrDash(s.trce), note: 'RT incongruent − congruent' },
+                { label: 'Switch cost',           value: msOrDash(s.switchCost), note: 'RT switch − repeat' },
+                { label: 'Timeouts',              value: s.timeouts },
             ];
         },
     },
@@ -274,7 +275,7 @@ export const SETUP_BATTERY = [
     { id: 'tmt-a',     taskId: 'trail-making',  config: { variant: 'A' },         label: 'Trail Making - Part A',           sub: '15 nodes · processing speed',                    group: 'Executive Function' },
     { id: 'tmt-b',     taskId: 'trail-making',  config: { variant: 'B' },         label: 'Trail Making - Part B',           sub: '15 nodes · cognitive flexibility',               group: 'Executive Function' },
     { id: 'bcst',      taskId: 'bcst',          config: {},                       label: 'Berg Card Sorting (BCST-64)',     sub: '64 cards · set-shifting & perseveration',        group: 'Executive Function' },
-    { id: 'rt-choice', taskId: 'reaction-time', config: { variant: 'choice' },    label: 'Reaction Time - Choice',          sub: '20 trials · response selection speed',           group: 'Executive Function' },
+    { id: 'cued-switch', taskId: 'task-switching', config: {},                   label: 'Cued Task Switching',             sub: '40 trials · task switching & rule interference', group: 'Executive Function' },
 ];
 
 export function createTask(taskId, config = {}) {
