@@ -56,6 +56,12 @@
     color: var(--color-danger) !important;
 }
 
+.tmt-node--selected-wrong {
+    border-color: var(--color-text-muted, #8aa4c0) !important;
+    border-style: dashed !important;
+    color: var(--color-text-muted, #8aa4c0) !important;
+}
+
 .demo-tmt {
     position: relative;
     width: 100%;

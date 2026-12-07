@@ -13,6 +13,18 @@ export class SeededRandom {
         return Math.floor(this.next() * (max - min + 1)) + min;
     }
 
+    /** Knuth's multiplication method*/
+    poisson(lambda) {
+        const limit = Math.exp(-lambda);
+        let k = 0;
+        let p = 1;
+        do {
+            k++;
+            p *= this.next();
+        } while (p > limit);
+        return k - 1;
+    }
+
     pick(arr) {
         return arr[Math.floor(this.next() * arr.length)];
     }

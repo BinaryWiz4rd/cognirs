@@ -249,16 +249,26 @@ export const TASK_REGISTRY = {
         label: 'Trail Making Test',
         create: (cfg) => new TrailMakingTask(cfg),
         buildMetrics: (results) => {
-            const r = results[0] ?? {};
-            return [
+            const r   = results[0] ?? {};
+            const num = (v) => typeof v === 'number' && Number.isFinite(v);
+            const rows = [
                 {
                     label: 'Completion time',
-                    value: typeof r.totalTime === 'number' && Number.isFinite(r.totalTime)
-                        ? `${(r.totalTime / 1000).toFixed(2)} s`
-                        : '—',
+                    value: num(r.totalTime) ? `${(r.totalTime / 1000).toFixed(2)} s` : '—',
                 },
                 { label: 'Errors', value: r.errors ?? '—' },
+                { label: 'Self-corrected errors', value: r.selfCorrectedErrors ?? '—' },
+                { label: 'Uncorrected errors', value: r.uncorrectedErrors ?? '—' },
+                { label: 'Inter-item RT SD', value: DataUtils.formatMs(r.iirtv?.sdMs) },
+                { label: 'RT variability (CV)', value: num(r.iirtv?.cv) ? r.iirtv.cv.toFixed(2) : '—' },
             ];
+            if (r.motor) {
+                rows.push(
+                    { label: 'Connect-2 baseline', value: DataUtils.formatMs(r.motor.connect2Ms) },
+                    { label: 'Time ÷ Connect-2', value: r.motor.totalOverConnect2.toFixed(1) },
+                );
+            }
+            return rows;
         },
     },
 };
@@ -272,8 +282,8 @@ export const SETUP_BATTERY = [
     { id: 'nback-2',   taskId: 'n-back',        config: { n: 2 },                 label: '2-Back Task',                     sub: '30 trials · working memory (standard)',          group: 'Working Memory' },
     { id: 'digit-fwd', taskId: 'digit-span',    config: { variant: 'forward' },   label: 'Digit Span - Forward',            sub: 'Adaptive · verbal WM forward recall',            group: 'Working Memory' },
     { id: 'digit-bwd', taskId: 'digit-span',    config: { variant: 'backward' },  label: 'Digit Span - Backward',           sub: 'Adaptive · verbal WM reverse recall',            group: 'Working Memory' },
-    { id: 'tmt-a',     taskId: 'trail-making',  config: { variant: 'A' },         label: 'Trail Making - Part A',           sub: '15 nodes · processing speed',                    group: 'Executive Function' },
-    { id: 'tmt-b',     taskId: 'trail-making',  config: { variant: 'B' },         label: 'Trail Making - Part B',           sub: '15 nodes · cognitive flexibility',               group: 'Executive Function' },
+    { id: 'tmt-a',     taskId: 'trail-making',  config: { variant: 'A' },         label: 'Trail Making - Part A',           sub: '25 nodes · processing speed · Connect-2 baseline',                    group: 'Executive Function' },
+    { id: 'tmt-b',     taskId: 'trail-making',  config: { variant: 'B' },         label: 'Trail Making - Part B',           sub: '25 nodes · cognitive flexibility',               group: 'Executive Function' },
     { id: 'bcst',      taskId: 'bcst',          config: {},                       label: 'Berg Card Sorting (BCST-64)',     sub: '64 cards · set-shifting & perseveration',        group: 'Executive Function' },
     { id: 'cued-switch', taskId: 'task-switching', config: {},                   label: 'Cued Task Switching',             sub: '40 trials · task switching & rule interference', group: 'Executive Function' },
 ];

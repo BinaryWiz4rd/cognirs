@@ -182,7 +182,9 @@ function indicatorTrail(tests) {
     const timeOf = (v) => {
         const t = trail.find((x) => x.config?.variant === v);
         const r = t?.results?.[0];
-        return Number.isFinite(r?.totalTime) ? { time: r.totalTime / 1000, errors: r.errors ?? 0 } : null;
+        return Number.isFinite(r?.totalTime)
+            ? { time: r.totalTime / 1000, errors: r.uncorrectedErrors ?? r.errors ?? 0, cv: r.iirtv?.cv ?? null }
+            : null;
     };
     const a = timeOf('A');
     const b = timeOf('B');
@@ -198,7 +200,8 @@ function indicatorTrail(tests) {
                 grade(ratio, { strong: 2.2, weak: 3.5, higherIsBetter: false }),
                 grade(errs, { strong: 1, weak: 3, higherIsBetter: false }),
             ]),
-            detail: `B/A time ratio ${ratio.toFixed(1)}, ${errs} error${errs === 1 ? '' : 's'}`,
+            detail: `B/A time ratio ${ratio.toFixed(1)}, ${errs} error${errs === 1 ? '' : 's'}`
+                + (Number.isFinite(b.cv) ? `, RT CV ${b.cv.toFixed(2)}` : ''),
             tip: TIPS.flexibility,
         });
     } else {

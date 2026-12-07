@@ -35,6 +35,8 @@ export const SessionExporter = {
                 'rule', 'lastRule', 'category', 'cardColor', 'cardShape', 'cardNumber',
                 'perseverativeResponse', 'perseverativeError', 'uniqueError',
                 'cue', 'isSwitch', 'stimulus',
+                'tmt_selfCorrectedErrors', 'tmt_uncorrectedErrors',
+                'tmt_iirtvSd_ms', 'tmt_iirtvCv', 'tmt_connect2_ms', 'tmt_pathAreaPx2',
             ].join(',') + '\n',
         ];
 
@@ -90,6 +92,12 @@ export const SessionExporter = {
                     r.cue ?? '',
                     _bool(r.isSwitch),
                     r.stimulus ?? '',
+                    r.selfCorrectedErrors ?? '',
+                    r.uncorrectedErrors ?? '',
+                    _num(r.iirtv?.sdMs, 2),
+                    _num(r.iirtv?.cv, 4),
+                    _num(r.baseline?.connect2Ms, 2),
+                    _num(r.path?.integratedAreaPx2, 1),
                 ].map(_escapeCSV);
 
                 chunks.push(row.join(',') + '\n');
