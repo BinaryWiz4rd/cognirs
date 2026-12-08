@@ -2,7 +2,7 @@ import { StroopTask }                from './StroopTask.js';
 import { GoNoGoTask }                from './GoNoGoTask.js';
 import { ContinuousPerformanceTask } from './ContinuousPerformanceTask.js';
 import { NBackTask }                 from './NBackTask.js';
-import { DigitSpanTask }             from './DigitSpanTask.js';
+import { DigitSpanTask, summarizeDigitSpan } from './DigitSpanTask.js';
 import { CuedTaskSwitchingTask, summarizeTaskSwitching } from './CuedTaskSwitchingTask.js';
 import { TrailMakingTask }           from './TrailMakingTask.js';
 import { BergCardSortingTask, summarizeBcst } from './BergCardSortingTask.js';
@@ -178,15 +178,17 @@ export const TASK_REGISTRY = {
         label: 'Digit Span',
         create: (cfg) => new DigitSpanTask(cfg),
         buildMetrics: (results) => {
-            const correct     = results.filter((r) => r.correct);
-            const passedSpans = correct.map((r) => r.span).filter((s) => typeof s === 'number');
-            const maxSpan     = passedSpans.length ? Math.max(...passedSpans) : 0;
-            const meanSpan    = passedSpans.length ? DataUtils.mean(passedSpans).toFixed(1) : '—';
-
+            const s = summarizeDigitSpan(results);
+            if (!s.trials) {
+                return ['Mean span (MS)', 'Maximum length (ML)', 'Two-error span (TE-ML)', 'Lists correct', 'Digit accuracy']
+                    .map((label) => ({ label, value: '—' }));
+            }
             return [
-                { label: 'Max span passed',  value: maxSpan },
-                { label: 'Trials correct',   value: `${correct.length} / ${results.length}` },
-                { label: 'Mean passed span', value: meanSpan },
+                { label: 'Mean span (MS)',         value: s.ms.toFixed(2), note: 'Length at which 50% of lists are correct (sub-digit precision)' },
+                { label: 'Maximum length (ML)',    value: s.ml,            note: 'Longest list reported correctly' },
+                { label: 'Two-error span (TE-ML)', value: s.teMl,          note: 'Longest list before two misses at one length (Wechsler-style)' },
+                { label: 'Lists correct',          value: `${s.correct} / ${s.trials}` },
+                { label: 'Digit accuracy',         value: `${Math.round(s.digitAccuracy * 100)}%`, note: 'Digits in the correct position (partial credit)' },
             ];
         },
     },
@@ -280,8 +282,8 @@ export const SETUP_BATTERY = [
     { id: 'nback-0',   taskId: 'n-back',        config: { n: 0 },                 label: '0-Back Task',                     sub: '30 trials · control working memory condition',   group: 'Working Memory' },
     { id: 'nback-1',   taskId: 'n-back',        config: { n: 1 },                 label: '1-Back Task',                     sub: '30 trials · working memory (easy)',              group: 'Working Memory' },
     { id: 'nback-2',   taskId: 'n-back',        config: { n: 2 },                 label: '2-Back Task',                     sub: '30 trials · working memory (standard)',          group: 'Working Memory' },
-    { id: 'digit-fwd', taskId: 'digit-span',    config: { variant: 'forward' },   label: 'Digit Span - Forward',            sub: 'Adaptive · verbal WM forward recall',            group: 'Working Memory' },
-    { id: 'digit-bwd', taskId: 'digit-span',    config: { variant: 'backward' },  label: 'Digit Span - Backward',           sub: 'Adaptive · verbal WM reverse recall',            group: 'Working Memory' },
+    { id: 'digit-fwd', taskId: 'digit-span',    config: { variant: 'forward' },   label: 'Digit Span - Forward',            sub: '14 lists · adaptive 1:2 staircase · verbal short-term memory', group: 'Working Memory' },
+    { id: 'digit-bwd', taskId: 'digit-span',    config: { variant: 'backward' },  label: 'Digit Span - Backward',           sub: '14 lists · adaptive 1:2 staircase · verbal working memory', group: 'Working Memory' },
     { id: 'tmt-a',     taskId: 'trail-making',  config: { variant: 'A' },         label: 'Trail Making - Part A',           sub: '25 nodes · processing speed · Connect-2 baseline',                    group: 'Executive Function' },
     { id: 'tmt-b',     taskId: 'trail-making',  config: { variant: 'B' },         label: 'Trail Making - Part B',           sub: '25 nodes · cognitive flexibility',               group: 'Executive Function' },
     { id: 'bcst',      taskId: 'bcst',          config: {},                       label: 'Berg Card Sorting (BCST-64)',     sub: '64 cards · set-shifting & perseveration',        group: 'Executive Function' },

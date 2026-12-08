@@ -113,8 +113,11 @@ describe('Task Metric Calculations & Edge Cases', () => {
             { span: 4, correct: true },
             { span: 5, correct: false },
         ]));
-        expect(ds['Max span passed']).toBe(4);
-        expect(ds['Trials correct']).toBe('2 / 3');
-        expect(ds['Mean passed span']).toBe('3.5');
+        expect(ds['Mean span (MS)']).toBe('4.50');
+        expect(ds['Maximum length (ML)']).toBe(4);
+        expect(ds['Two-error span (TE-ML)']).toBe(4);
+        expect(ds['Lists correct']).toBe('2 / 3');
+        expect(ds['Digit accuracy']).toBe('58%');
+        expect(metricMap(TASK_REGISTRY['digit-span'].buildMetrics([]))['Mean span (MS)']).toBe('—');
     });
 });

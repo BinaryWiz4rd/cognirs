@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { NBackTask } from '../../src/tasks/NBackTask.js';
-import { DigitSpanTask } from '../../src/tasks/DigitSpanTask.js';
+import { DigitSpanTask, generateDigitList, summarizeDigitSpan } from '../../src/tasks/DigitSpanTask.js';
+import { SeededRandom } from '../../src/utils/Random.js';
 
 describe('Working memory tasks (DOM & trial logic)', () => {
     let box;
@@ -41,18 +42,52 @@ describe('Working memory tasks (DOM & trial logic)', () => {
         task.unmount();
     });
 
-    it('Digit Span reverses digits in backward mode and steps up after 2 hits', () => {
-        const task = new DigitSpanTask({ variant: 'backward', startSpan: 3, maxTrials: 3 });
+    it('Digit Span reverses digits in backward mode and follows the 1:2 staircase', () => {
+        const task = new DigitSpanTask({ variant: 'backward', maxTrials: 6 });
+        expect(task._span).toBe(2); // article: backward starts at 2 digits
         task.mount(box);
-        for (let t = 0; t < 2; t++) {
-            task._sequence = [1, 5, 9];
+        const answer = (seq, keys) => {
+            task._sequence = seq;
             task._phase = 'presentation';
             task._startResponsePhase();
-            ['9', '5', '1'].forEach((k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k })));
+            keys.forEach((k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: String(k) })));
             document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
-        }
-        expect(task.results.every((r) => r.correct)).toBe(true);
-        expect(task._span).toBe(4);
+        };
+
+        answer([1, 5], [5, 1]);
+        expect(task.results[0].correct).toBe(true);
+        expect(task._span).toBe(3); // one hit lengthens the list
+
+        answer([1, 5, 9], [1, 5, 9]); // forward order is wrong in backward mode
+        expect(task.results[1].correct).toBe(false);
+        expect(task.results[1].digitsCorrect).toBe(1);
+        expect(task._span).toBe(3); // one miss does not shorten it
+
+        answer([1, 5, 9], [9, 5, 8]);
+        expect(task._span).toBe(2); // two misses at the same length do
         task.unmount();
+    });
+
+    it('Digit Span lists follow the article constraints', () => {
+        const rng = new SeededRandom(5);
+        [3, 7, 9, 12].forEach((len) => {
+            for (let i = 0; i < 20; i++) {
+                const list = generateDigitList(len, rng);
+                expect(list).toHaveLength(len);
+                list.slice(1).forEach((d, j) => expect(Math.abs(d - list[j])).toBeGreaterThanOrEqual(3));
+                const counts = {};
+                list.forEach((d) => { counts[d] = (counts[d] ?? 0) + 1; });
+                expect(Math.max(...Object.values(counts))).toBeLessThanOrEqual(len > 9 ? 2 : 1);
+            }
+        });
+    });
+
+    it('Digit Span reproduces the worked example of Woods et al. (2011, Table 1)', () => {
+        const spans = [3, 4, 5, 6, 7, 7, 6, 7, 7, 8, 8, 9, 9, 8];
+        const ok    = [1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0];
+        const s = summarizeDigitSpan(spans.map((span, i) => ({ span, correct: !!ok[i] })));
+        expect(s.ms).toBeCloseTo(7.08, 2);
+        expect(s.ml).toBe(8);
+        expect(s.teMl).toBe(6);
     });
 });

@@ -10,6 +10,7 @@
 
 import { DataUtils }                from '../utils/DataUtils.js';
 import { computeDPrime }            from '../tasks/taskRegistry.js';
+import { summarizeDigitSpan }       from '../tasks/DigitSpanTask.js';
 import { summarizeBcst }            from '../tasks/BergCardSortingTask.js';
 import { summarizeTaskSwitching }   from '../tasks/CuedTaskSwitchingTask.js';
 import { analyzeHemodynamics, RESPONSE_EFFECT_SIZE } from './HemodynamicAnalysis.js';
@@ -163,16 +164,18 @@ function indicatorNBack(tests) {
 function indicatorDigitSpan(tests, variant) {
     const t = tests.find((x) => x.testId === 'digit-span' && x.config?.variant === variant);
     if (!t || !(t.results ?? []).length) return null;
-    const spans = t.results.filter((x) => x.correct).map((x) => x.span).filter(Number.isFinite);
-    const max = spans.length ? Math.max(...spans) : 0;
+    const { ms, ml } = summarizeDigitSpan(t.results);
+    if (ms === null) return null;
     const forward = variant === 'forward';
+    // mean span against the community norms (taken fromWoods et al., 2011, Exp. 2):
+    // forward 6.52 +- 1.00 (5th percentile 5.08); backward 4.91 ± 1.06 (about 3.25)
     return {
         id: `digit-${variant}`,
         area: forward ? 'Verbal short-term memory (digit span forward)' : 'Verbal working memory (digit span backward)',
         domain: 'Working Memory',
         testIds: [forward ? 'digit-fwd' : 'digit-bwd'],
-        level: grade(max, forward ? { strong: 7, weak: 6 } : { strong: 6, weak: 4 }),
-        detail: `max span ${max}`,
+        level: grade(ms, forward ? { strong: 7.0, weak: 5.1 } : { strong: 5.4, weak: 3.3 }),
+        detail: `mean span ${ms.toFixed(2)} (max length ${ml})`,
         tip: forward ? TIPS.digitForward : TIPS.digitBackward,
     };
 }
