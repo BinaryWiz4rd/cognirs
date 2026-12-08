@@ -42,11 +42,11 @@ describe('hemodynamic analysis', () => {
     });
 
     it('detects activation vs no response against the rest baseline', () => {
-        const h = analyzeHemodynamics(recording({ 'nback-0': 0.02, 'nback-1': 0.1, 'nback-2': 0.2, stroop: 0 }));
+        const h = analyzeHemodynamics(recording({ 'nback-1': 0.02, 'nback-2': 0.1, 'nback-3': 0.2, stroop: 0 }));
         expect(h.available).toBe(true);
         expect(h.baseline).toBe('rest');
         const by = Object.fromEntries(h.tests.map((t) => [t.testId, t]));
-        expect(by['nback-2'].pattern).toBe('activation');
+        expect(by['nback-3'].pattern).toBe('activation');
         expect(by.stroop.pattern).toBe('none');
         expect(h.nBackLoad.increasing).toBe(true);
         expect(h.channels).toHaveLength(8);
@@ -102,7 +102,7 @@ describe('session insights', () => {
                 ...Array.from({ length: 20 }, () => (good ? {} : { falseAlarm: true })),
             ],
         });
-        expect(buildSessionInsights({ tests: [mk(0, true), mk(2, true)] }).strong[0].id).toBe('n-back');
+        expect(buildSessionInsights({ tests: [mk(1, true), mk(3, true)] }).strong[0].id).toBe('n-back');
         expect(buildSessionInsights({ tests: [mk(2, false)] }).weak[0].id).toBe('n-back');
     });
 

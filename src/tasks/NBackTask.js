@@ -1,8 +1,101 @@
-/***
- * Working memory paradigm in fNIRS + ADHD research.
- * (Monden et al. 2012, Gu et al. 2022, Yanagisawa et al. 2010)
+/**
+ * Letter N-Back - verbal working memory (1-, 2- and 3-back).
  *
- * Response window spans the full SOA (stimDurationMs + isiMs).
+ * This task measures working-memory updating and load-dependent
+ * prefrontal engagement. A stream of single letters is shown and the
+ * participant presses a key whenever the current letter is identical to the
+ * one presented n trials earlier. Load is manipulated through n: 1-back is
+ * the low-load condition, 2-back the high-load condition and 3-back an
+ * additional, still higher load.
+ *
+ * ---------------------------------------------------------------------------
+ * REFERENCES
+ * ---------------------------------------------------------------------------
+ *
+ * [1] Ehlis, A.-C., Bähne, C. G., Jacob, C. P., Herrmann, M. J., &
+ *     Fallgatter, A. J. (2008). Reduced lateral prefrontal activation in
+ *     adult patients with attention-deficit/hyperactivity disorder (ADHD)
+ *     during a working memory task: A functional near-infrared spectroscopy
+ *     (fNIRS) study. Journal of Psychiatric Research, 42(14), 1060-1067.
+ *     doi:10.1016/j.jpsychires.2007.11.011
+ *
+ *     It was themain reference for the stimulus timing (300 ms letter, 1700 ms
+ *     inter-stimulus interval), the 1-back / 2-back conditions, the
+ *     single-button response rule and the number of targets (12 per
+ *     condition) following its ADHD fNIRS paradigm as well.
+ *
+ * [2] Barth, B., Strehl, U., Fallgatter, A. J., & Ehlis, A.-C. (2016).
+ *     Near-infrared spectroscopy based neurofeedback of prefrontal cortex
+ *     activity: A proof-of-concept study. Frontiers in Human Neuroscience,
+ *     10, 633. doi:10.3389/fnhum.2016.00633
+ *
+ *     Even though it was a verbal letter n-back but it also had the same 
+ *     300 ms / 1700 ms timing, a space-bar response "as fast as possible",
+ *     1-back as low and 2-back as high working-memory load, three repetitions
+ *     per condition (10 letters per block, i.e. 30 trials per condition).
+ *     So it was an additional reference that confirmed the params from [1].
+ *
+ * [3] Fishburn, F. A., Norr, M. E., Medvedev, A. V., & Vaidya, C. J. (2014).
+ *     Sensitivity of fNIRS to cognitive state and load. Frontiers in Human
+ *     Neuroscience, 8, 76. doi:10.3389/fnhum.2014.00076
+ *
+ *     It was again a verbal n-back with consonant letters and three loads
+ *     (1-, 2-, 3-back). Prefrontal oxygenated-haemoglobin activation
+ *     increased linearly with load; accuracy was highest for 1- and
+ *     2-back and lower for 3-back, and reaction time was fastest at 1-back.
+ *     It was mainly helpful for the summary results, but still confirmed [1][2].
+ *
+ * [4] Schecklmann, M., Romanos, M., Bretscher, F., Plichta, M. M., Warnke,
+ *     A., & Fallgatter, A. J. (2010). Prefrontal oxygenation during working
+ *     memory in ADHD. Journal of Psychiatric Research, 44(10), 621-628.
+ *     doi:10.1016/j.jpsychires.2009.11.018
+ *
+ *     It was just a background (review of working-memory imaging in ADHD, Table 1).
+ *     It used a different paradigm (object / spatial matching), so no
+ *     n-back parameters were taken from it. It was just for a general idea and context.
+ *
+ * ---------------------------------------------------------------------------
+ * PARAMETERS AND SCORING
+ * ---------------------------------------------------------------------------
+ *
+ * - Load levels: n = 1, 2 or 3.
+ * - Stimuli: single upper-case consonants presented one at a time [3].
+ * - Timing: letter shown for 300 ms followed by a 1700 ms blank interval,
+ *   i.e. a 2000 ms stimulus-onset asynchrony [1][2].
+ * - Response: a single key (Space) pressed whenever the letter matches the
+ *   one n trials back; no key is pressed otherwise [1][2][3]. The response
+ *   window spans the whole 2000 ms SOA.
+ * - Trials: 30 scored trials per load level (3 x 10 letters in [2]), each
+ *   preceded by n unscored prime letters that cannot be targets.
+ * - Targets: 12 of the 30 scored trials (targetRatio 0.4), following the
+ *   12 targets per condition reported in [1]. A non-target never equals the
+ *   letter n back.
+ *
+ * Performance is evaluated using:
+ * - Hit rate, false-alarm rate and misses (omission errors in [1]).
+ * - Sensitivity d' with the log-linear correction (explanation in docs/TECHNICAL.md).
+ * - Mean and SD of hit reaction times.
+ * - Accuracy and reaction time are expected to worsen with load [3].
+ *
+ * ---------------------------------------------------------------------------
+ * ADAPTATIONS AND IMPLEMENTATION NOTES
+ * ---------------------------------------------------------------------------
+ *
+ * The original procedures were adapted to fit the Cognirs test battery:
+ *
+ * - The references use alternating 1-back / 2-back task blocks separated by
+ *   rest periods (30 s task / 30 s rest in [1], 20 s / 20 s in [2], 27 s task
+ *   / 14 s fixation in [3]). But here every load level is its own test of 30
+ *   consecutive trials; rest and baseline periods for fNIRS are provided by
+ *   the battery's rest recording instead of inside the task.
+ * - [1] and [2] present 45 and 30 trials per condition respectively; 30 is
+ *   used here. [3] uses a slower pace (500 ms letter, 2500 ms lag) and is
+ *   followed only for the choice of loads and consonant stimuli.
+ * - The first n letters are unscored primes, since no target is possible
+ *   before n letters have been shown.
+ * - Colour-based hit / false-alarm feedback is shown on the stimulus card.
+ *
+ * These changes were made to match the dashboard's design and test duration.
  */
 
 import { BaseTask }     from './BaseTask.js';
@@ -14,9 +107,9 @@ const LETTERS = ['B','C','D','F','G','H','J','K','L','M',
 const DEFAULT_CONFIG = {
     n:              2,
     trials:         30,
-    targetRatio:    0.33,
-    stimDurationMs: 1500,
-    isiMs:          500,
+    targetRatio:    0.4,
+    stimDurationMs: 300,
+    isiMs:          1700,
     seed:           17,
 };
 
@@ -41,18 +134,18 @@ export class NBackTask extends BaseTask {
     _renderInstructions() {
         const n = this.config.n;
         const rule = {
-            0: 'Press <strong>Space</strong> every time you see the letter <strong>X</strong>.',
             1: 'Press <strong>Space</strong> when the current letter is the same as the <strong>previous</strong> one.',
             2: 'Press <strong>Space</strong> when the current letter matches the one shown <strong>two letters ago</strong>.',
+            3: 'Press <strong>Space</strong> when the current letter matches the one shown <strong>three letters ago</strong>.',
         }[n] ?? `Press <strong>Space</strong> when the current letter matches the one shown <strong>${n} letters ago</strong>.`;
 
         this._buildInstructionShell({
             title:    `${n}-Back Task`,
             subtitle: rule,
             bullets: [
-                `A single letter appears on screen for ${this.config.stimDurationMs / 1000} s, followed by a brief blank interval`,
+                `A single letter appears on screen for ${this.config.stimDurationMs / 1000} s, followed by a blank interval`,
                 'Press Space if it matches — do nothing if it does not',
-                'Accuracy matters more than speed; do not guess',
+                'Respond as quickly as you can; do not press for non-matching letters',
                 `${this.config.trials} letters total`,
             ],
             keysHtml: `
@@ -74,15 +167,13 @@ export class NBackTask extends BaseTask {
         const n = this.config.n;
         this._buildDemoShell(`${n}-Back — live preview`);
 
-        const seq = n === 0
-            ? ['M', 'X', 'K', 'X', 'B']
-            : n === 1
-                ? ['K', 'K', 'B', 'T', 'T']
-                : ['G', 'M', 'G', 'B', 'M', 'B'];
+        const seq = n === 1
+            ? ['K', 'K', 'B', 'T', 'T']
+            : n === 2
+                ? ['G', 'M', 'G', 'B', 'M', 'B']
+                : ['G', 'M', 'T', 'G', 'B', 'T', 'K', 'M'];
 
-        const isTarget = n === 0
-            ? seq.map(l => l === 'X')
-            : seq.map((l, i) => i >= n && l === seq[i - n]);
+        const isTarget = seq.map((l, i) => i >= n && l === seq[i - n]);
 
         const stage = document.getElementById('demo-stage');
         stage.innerHTML = `
@@ -151,15 +242,10 @@ export class NBackTask extends BaseTask {
         }
 
         for (let i = 0; i < total; i++) {
-            let letter;
-            if (n === 0) {
-                letter = targetSlots.has(i) ? 'X' : this._rng.pick(LETTERS);
-            } else {
-                const nBackLetter = sequence[sequence.length - n].letter;
-                letter = targetSlots.has(i)
-                    ? nBackLetter
-                    : this._rng.pick(LETTERS.filter(l => l !== nBackLetter));
-            }
+            const nBackLetter = sequence[sequence.length - n].letter;
+            const letter = targetSlots.has(i)
+                ? nBackLetter
+                : this._rng.pick(LETTERS.filter(l => l !== nBackLetter));
             sequence.push({ letter, isTarget: targetSlots.has(i), isPrime: false });
         }
 
@@ -254,6 +340,9 @@ export class NBackTask extends BaseTask {
             const card = document.getElementById('nback-card');
             if (card) {
                 card.classList.add(correct ? 'nback-card--hit' : 'nback-card--miss');
+                this._feedbackTimer = setTimeout(() => {
+                    card.classList.remove('nback-card--hit', 'nback-card--miss');
+                }, 350);
             }
         };
     }

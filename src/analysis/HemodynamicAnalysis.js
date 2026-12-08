@@ -146,7 +146,7 @@ export function analyzeHemodynamics(fnirs) {
         .sort((a, b) => b.hboEffect - a.hboEffect);
 
     // Working-memory load sensitivity: HbO should not fall as n rises
-    const nb = ['nback-0', 'nback-1', 'nback-2']
+    const nb = ['nback-1', 'nback-2', 'nback-3']
         .map((id) => tests.find((t) => t.testId === id));
     const nBackLoad = nb.every(Boolean)
         ? {

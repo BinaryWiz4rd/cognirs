@@ -140,7 +140,7 @@ function indicatorCpt(t) {
 function indicatorNBack(tests) {
     const nb = tests
         .filter((t) => t.testId === 'n-back')
-        .map((t) => ({ n: t.config?.n ?? 0, results: t.results ?? [] }))
+        .map((t) => ({ n: t.config?.n ?? 2, results: t.results ?? [] }))
         .filter((t) => t.results.length)
         .sort((a, b) => b.n - a.n);
     if (!nb.length) return null;
@@ -154,7 +154,7 @@ function indicatorNBack(tests) {
     const thresholds = top.n >= 2 ? { strong: 2.0, weak: 1.0 } : { strong: 3.0, weak: 2.0 };
     return {
         id: 'n-back', area: 'Working memory updating (n-back)', domain: 'Working Memory',
-        testIds: tests.filter((t) => t.testId === 'n-back').map((t) => `nback-${t.config?.n ?? 0}`),
+        testIds: tests.filter((t) => t.testId === 'n-back').map((t) => `nback-${t.config?.n ?? 2}`),
         level: grade(dp, thresholds),
         detail: `d′ ${dp.toFixed(2)} at ${top.n}-back`,
         tip: TIPS.nback,
@@ -331,9 +331,9 @@ function hemodynamicLines(h, indicators, tests) {
 
     if (h.nBackLoad) {
         lines.push(h.nBackLoad.increasing
-            ? 'The HbO response grew with n-back load (0 to 1 to 2), the expected pattern for working-memory demand.'
+            ? 'The HbO response grew with n-back load (1 to 2 to 3), the expected pattern for working-memory demand.'
             : h.nBackLoad.delta > 0
-                ? 'The HbO response was higher at 2-back than at 0-back, but did not increase steadily with load.'
+                ? 'The HbO response was higher at 3-back than at 1-back, but did not increase steadily with load.'
                 : 'The HbO response did not rise with n-back load, which may indicate that the harder levels were not fully engaged or the signal was noisy.');
     }
 

@@ -62,7 +62,7 @@ npm run preview
 ## Included tasks
 
 - **Attention & inhibition:** Stroop Color–Word, Go / No-Go, Continuous Performance Test (`CPT-AX`)
-- **Working memory:** N-Back (`0-Back`, `1-Back`, `2-Back`), Digit Span (`Forward`, `Backward`)
+- **Working memory:** N-Back (`1-Back`, `2-Back`, `3-Back`), Digit Span (`Forward`, `Backward`)
 - **Executive function:** Trail Making Test (`Part A`, `Part B`), Berg Card Sorting Test (`BCST-64`), Cued Task Switching (letter / number)
 
 ## Testing

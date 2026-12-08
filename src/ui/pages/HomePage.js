@@ -14,7 +14,7 @@ const DOMAINS = [
     {
         name: 'Working Memory',
         desc: 'Probes continuous updating and adaptive short-term serial recall across increasing cognitive load.',
-        tasks: 'N-Back (0, 1, 2-Back), Digit Span (Forward & Backward)',
+        tasks: 'N-Back (1, 2, 3-Back), Digit Span (Forward & Backward)',
     },
     {
         name: 'Executive Function',

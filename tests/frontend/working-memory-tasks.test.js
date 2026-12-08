@@ -42,6 +42,25 @@ describe('Working memory tasks (DOM & trial logic)', () => {
         task.unmount();
     });
 
+    it('n-back uses the article timing, loads 1-3 and has no 0-back', async () => {
+        const { SETUP_BATTERY } = await import('../../src/tasks/taskRegistry.js');
+        const t = new NBackTask();
+        expect(t.config).toMatchObject({ n: 2, trials: 30, stimDurationMs: 300, isiMs: 1700 });
+        expect(SETUP_BATTERY.filter((x) => x.taskId === 'n-back').map((x) => x.config.n)).toEqual([1, 2, 3]);
+    });
+
+    it.each([1, 2, 3])('%i-back sequences have 12 targets that match n back and lures never do', (n) => {
+        const t = new NBackTask({ n });
+        const seq = t._generateSequence();
+        expect(seq).toHaveLength(30 + n);
+        expect(seq.slice(0, n).every((s) => s.isPrime && !s.isTarget)).toBe(true);
+        expect(seq.filter((s) => s.isTarget)).toHaveLength(12);
+        seq.slice(n).forEach((s, i) => {
+            const back = seq[i].letter;
+            expect(s.letter === back).toBe(s.isTarget);
+        });
+    });
+
     it('Digit Span reverses digits in backward mode and follows the 1:2 staircase', () => {
         const task = new DigitSpanTask({ variant: 'backward', maxTrials: 6 });
         expect(task._span).toBe(2); // article: backward starts at 2 digits
