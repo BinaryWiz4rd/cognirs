@@ -64,13 +64,28 @@ describe('Trail Making metrics', () => {
         expect(segmentMeanSpeed(rs, 0, 500)).toBeCloseTo(0.9, 1);
     });
 
-    it('inhibition index is larger when the cursor ignores false targets', () => {
-        const nodes = [{ x: 400, y: 0 }, { x: 0, y: 300 }];
-        const rs = line([[0, 0, 0], [0, 0, 500], [400, 0, 1500]]);   // heads to target 0 only
-        const out = motorInhibition(rs, nodes, [2000], { captureRadiusPx: 90 });
-        expect(out.nCorrect).toBeGreaterThan(0);
-        expect(out.meanDisplacementCorrect).toBeGreaterThan(0);
-        expect(out.nFalse).toBe(0);
+    it('inhibition: a dwell counts, a fast pass-by does not; displacement is clipped to 1', () => {
+        // cursor pauses at (0,0) with the correct target at (60,0) and a false one at (0,70)
+        const nodes = [{ x: 60, y: 0 }, { x: 0, y: 70 }];
+        const dwell = line([[0, 0, 0], [0, 0, 120], [60, 0, 300]]);
+        const out = motorInhibition(dwell, nodes, [420], { thresholdPxPerMs: 0.05, minRun: 5, captureRadiusPx: 90 });
+        expect(out.nCorrect).toBe(1);
+        expect(out.nFalse).toBe(1);
+        expect(out.meanDisplacementCorrect).toBeCloseTo(0.216, 1);   // mean of (t-120)/300 over 50-300 ms
+        expect(out.meanDisplacementCorrect).toBeLessThanOrEqual(1);
+        expect(Math.abs(out.meanDisplacementFalse)).toBeLessThan(0.05);
+        expect(out.inhibitionIndex).toBeGreaterThan(0.15);
+
+        // same geometry, but the cursor sweeps through at speed: no dwell, no detection
+        const fast = line([[-300, 0, 0], [300, 0, 600]]);
+        const none = motorInhibition(fast, nodes, [700], { thresholdPxPerMs: 0.05, minRun: 5, captureRadiusPx: 90 });
+        expect(none.nCorrect + none.nFalse).toBe(0);
+        expect(none.inhibitionIndex).toBeNull();
+        expect(motorInhibition(dwell, nodes, [420], {})).toBeNull();   // threshold is required
+        // pausing on top of the target (inside minDistancePx) is not an approach
+        const on = line([[60, 0, 0], [60, 0, 400]]);
+        const onTop = motorInhibition(on, [{ x: 60, y: 0 }], [500], { thresholdPxPerMs: 0.05, minDistancePx: 22 });
+        expect(onTop.nCorrect + onTop.nFalse).toBe(0);
     });
 
     it('switching indices: B-A, B/A and motor-corrected ratio', () => {

@@ -90,7 +90,7 @@ describe('Trail Making task (DOM & trial logic)', () => {
             now = 1000; vi.advanceTimersByTime(0);
             now = 1400; click(0);
             now = 1900; click(1);
-            vi.advanceTimersByTime(3200);
+            vi.advanceTimersByTime(3700);              // 500 ms hold + 3 s countdown
             expect(box.querySelectorAll('.tmt-node')).toHaveLength(4);
             const t0 = task._startTime;
             [0, 1, 2, 3].forEach((i) => { now = t0 + (i + 1) * 600; click(i); });

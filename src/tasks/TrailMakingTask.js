@@ -49,15 +49,15 @@
  * - Path: cumulative distance and integrated area to the ideal polyline [4][5].
  * - States: speed threshold = mean speed of the first segment (1 -> 2), a
  *   transition needs >= 5 consecutive samples [5].
- * - Inhibition: cursor displacement 50-300 ms after entering the capture zone of
- *   a correct vs. false target [4].
+ * - Inhibition: cursor displacement 50-300 ms after a dwell (slow cursor) near a
+ *   correct vs. false target, the cursor analogue of a fixation [4].
  *
  * ---------------------------------------------------------------------------
  * ADAPTATIONS AND IMPLEMENTATION NOTES
  * ---------------------------------------------------------------------------
  *
  * - No time limit: completion time is analysed for every participant [2][3].
- * - Inhibition uses the cursor as a proxy for gaze [4] (no eye tracker).
+ * - Inhibition uses a cursor dwell as a in a way proxy for a gaze fixation [4] (no eye tracker).
  * - Cursor rate = max(pointer events, animation frames); the achieved rate is
  *   stored in `sampling`. Layout assumes the window is not resized mid-trial.
  */
@@ -180,7 +180,7 @@ export class TrailMakingTask extends BaseTask {
       <div class="demo-tmt">
         <svg class="demo-tmt__svg" id="demo-tmt-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
           <polyline id="demo-tmt-line" points="" fill="none"
-            stroke="var(--color-primary)" stroke-width="0.8"
+            stroke="var(--color-primary)" stroke-width="3" vector-effect="non-scaling-stroke"
             stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>
         </svg>
         ${demoNodes.map((n, i) => `
@@ -215,7 +215,7 @@ export class TrailMakingTask extends BaseTask {
             const nd   = document.getElementById(`demo-tmt-node-${step}`);
             if (nd) nd.classList.add('demo-tmt__node--done');
 
-            pts.push(`${node.x + 1.5},${node.y + 1.5}`);
+            pts.push(`${node.x},${node.y}`);
             const line = document.getElementById('demo-tmt-line');
             if (line) line.setAttribute('points', pts.join(' '));
 
@@ -280,6 +280,11 @@ export class TrailMakingTask extends BaseTask {
         this._container.innerHTML = `
       <div class="test-screen test-screen--fill">
         <div class="tmt-canvas-wrap">
+          <svg class="tmt-svg" id="tmt-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polyline id="tmt-polyline" points="" fill="none"
+              stroke="var(--color-primary)" stroke-width="3" vector-effect="non-scaling-stroke"
+              stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
+          </svg>
           ${pair.map((p, i) => `
             <button class="tmt-node" id="tmt-node-${i}"
               style="left:${p.x}%;top:${p.y}%;">${i + 1}</button>`).join('')}
@@ -287,6 +292,7 @@ export class TrailMakingTask extends BaseTask {
       </div>
     `;
         const wrap = this._container.querySelector('.tmt-canvas-wrap');
+        this._points = [];
         this._beginTracking(wrap);
 
         const rec = { t0: null, hits: [] };
@@ -298,6 +304,8 @@ export class TrailMakingTask extends BaseTask {
                 if (this._unmounted || rec.hits.length !== i) return;
                 if (Number.isFinite(ev.clientX) && this._tracking) this._pushSample(t, ev.clientX, ev.clientY);
                 rec.hits.push(t);
+                this._points.push(`${pair[i].x},${pair[i].y}`);
+                document.getElementById('tmt-polyline')?.setAttribute('points', this._points.join(' '));
                 const el = document.getElementById(`tmt-node-${i}`);
                 el?.classList.add('tmt-node--done');
                 if (el) el.disabled = true;
@@ -330,7 +338,9 @@ export class TrailMakingTask extends BaseTask {
             transitMs:        mean(col('transitMs')),
             meanSpeedPxPerMs: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null,
         };
-        this._renderCountdown(3, () => { if (!this._unmounted) this._startMain(); });
+        this._later(() => {
+            this._renderCountdown(3, () => { if (!this._unmounted) this._startMain(); });
+        }, 500);
     }
 
     _generateItems() {
@@ -438,7 +448,7 @@ export class TrailMakingTask extends BaseTask {
         <div class="tmt-canvas-wrap">
           <svg class="tmt-svg" id="tmt-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
             <polyline id="tmt-polyline" points="" fill="none"
-              stroke="var(--color-primary)" stroke-width="0.5"
+              stroke="var(--color-primary)" stroke-width="3" vector-effect="non-scaling-stroke"
               stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
           </svg>
           ${this._items.map(item => `
@@ -590,7 +600,10 @@ export class TrailMakingTask extends BaseTask {
             states:              segmentStates(rs, nodes, {
                 thresholdPxPerMs: threshold, nodeRadiusPx: this._nodeRadiusPx, minRun: this.config.minRun,
             }),
-            inhibition:          motorInhibition(rs, nodes, reachAbs, { captureRadiusPx: this._nodeRadiusPx * 4 }),
+            inhibition:          motorInhibition(rs, nodes, reachAbs, {
+                thresholdPxPerMs: threshold, minRun: this.config.minRun,
+                captureRadiusPx: this._nodeRadiusPx * 4, minDistancePx: this._nodeRadiusPx,
+            }),
             layout:              this._layoutInfo,
             sampling:            { ...samplingStats(this._traj), targetHz: hz },
             viewport:            { width: this._rect.width, height: this._rect.height, dpr: window.devicePixelRatio ?? 1 },

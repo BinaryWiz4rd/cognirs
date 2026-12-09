@@ -15,6 +15,7 @@ import { summarizeDigitSpan }       from '../tasks/DigitSpanTask.js';
 import { summarizeBcst }            from '../tasks/BergCardSortingTask.js';
 import { summarizeTaskSwitching }   from '../tasks/CuedTaskSwitchingTask.js';
 import { analyzeHemodynamics, RESPONSE_EFFECT_SIZE } from './HemodynamicAnalysis.js';
+import { switchingIndices } from './TrailMakingMetrics.js';
 
 export const LEVEL = { STRONG: 'strong', TYPICAL: 'typical', WEAK: 'weak' };
 
@@ -155,7 +156,7 @@ function indicatorTrail(tests) {
         const t = trail.find((x) => x.config?.variant === v);
         const r = t?.results?.[0];
         return Number.isFinite(r?.totalTime)
-            ? { time: r.totalTime / 1000, errors: r.uncorrectedErrors ?? r.errors ?? 0, cv: r.iirtv?.cv ?? null }
+            ? { time: r.totalTime / 1000, errors: r.uncorrectedErrors ?? r.errors ?? 0, cv: r.iirtv?.cv ?? null, rec: r }
             : null;
     };
     const a = timeOf('A');
@@ -164,6 +165,7 @@ function indicatorTrail(tests) {
     const out = [];
     if (a && b) {
         const ratio = b.time / a.time;
+        const sw    = switchingIndices(a.rec, b.rec);
         const errs = a.errors + b.errors;
         out.push({
             id: 'tmt-flex', area: 'Cognitive flexibility (Trail Making B vs A)', domain: 'Executive Function',
@@ -173,6 +175,7 @@ function indicatorTrail(tests) {
                 grade(errs, { strong: 1, weak: 3, higherIsBetter: false }),
             ]),
             detail: `B/A time ratio ${ratio.toFixed(1)}, ${errs} error${errs === 1 ? '' : 's'}`
+                + (sw?.ratioMotorCorrected ? `, motor-corrected ratio ${sw.ratioMotorCorrected.toFixed(1)}` : '')
                 + (Number.isFinite(b.cv) ? `, RT CV ${b.cv.toFixed(2)}` : ''),
             tip: TIPS.flexibility,
         });

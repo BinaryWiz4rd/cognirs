@@ -109,6 +109,14 @@ export function segmentMeanSpeed(rs, t0, t1) {
     return prev === null ? null : len / (t1 - t0);
 }
 
+/** its the cursor speed (px/ms) per sample, 3-point moving average */
+export function smoothedSpeed(rs) {
+    const n = rs.t.length;
+    const speed = new Array(n).fill(0);
+    for (let k = 1; k < n; k++) speed[k] = hypot(rs.x[k] - rs.x[k - 1], rs.y[k] - rs.y[k - 1]) / rs.dt;
+    return speed.map((_, k) => (speed[Math.max(0, k - 1)] + speed[k] + speed[Math.min(n - 1, k + 1)]) / 3);
+}
+
 function confirmRuns(raw, minRun) {
     const out = new Array(raw.length);
     let cur = null;
@@ -131,12 +139,7 @@ function confirmRuns(raw, minRun) {
 export function segmentStates(rs, nodes, { thresholdPxPerMs, nodeRadiusPx = 22, minRun = 5 } = {}) {
     if (!rs || !Number.isFinite(thresholdPxPerMs)) return null;
     const n = rs.t.length;
-    const speed = new Array(n).fill(0);
-    for (let k = 1; k < n; k++) speed[k] = hypot(rs.x[k] - rs.x[k - 1], rs.y[k] - rs.y[k - 1]) / rs.dt;
-    const smooth = speed.map((_, k) => {
-        const a = speed[Math.max(0, k - 1)], b = speed[k], c = speed[Math.min(n - 1, k + 1)];
-        return (a + b + c) / 3;
-    });
+    const smooth = smoothedSpeed(rs);
 
     const raw = new Array(n);
     let travelSinceTarget = false;
@@ -171,37 +174,51 @@ export function segmentStates(rs, nodes, { thresholdPxPerMs, nodeRadiusPx = 22, 
 
 /**
  * Cursor-based motor-inhibition proxy (from Linari et al., 2022, which uses gaze fixations).
- * "Detection" = cursor enters the capture zone of an uncompleted target. Detection is correct
- * if the target is next in sequence, false otherwise. Displacement toward the target is measured
- * 50-300 ms after the detection, normalised by the distance at detection onset.
- * index = mean displacement(correct) - mean displacement(false); larger = stronger inhibition.
+ * A "detection" is a dwell: >= minRun consecutive slow samples (speed <= threshold) inside the
+ * capture zone of an uncompleted target, the cursor is like ananalogue of a fixation. It is correct if the
+ * target is next in sequence, false otherwise. Displacement toward the target is measured
+ * 50-300 ms after dwell onset, normalised by the distance at onset and clipped to [-1, 1]
+ * (1 = target position). index = mean(correct) - mean(false); larger = more inhibition.
+ * Passing a target at speed, or pausing on top of it (distance < minDistancePx), is not a detection.
  */
-export function motorInhibition(rs, nodes, reachAbs, { captureRadiusPx = 90, windowMs = [50, 300] } = {}) {
-    if (!rs || !nodes.length) return null;
-    const inside = new Array(nodes.length).fill(false);
-    const acc = { correct: [], false: [] };
+export function motorInhibition(rs, nodes, reachAbs, {
+    thresholdPxPerMs, minRun = 5, captureRadiusPx = 90, minDistancePx = 0, windowMs = [50, 300],
+} = {}) {
+    if (!rs || !nodes.length || !Number.isFinite(thresholdPxPerMs)) return null;
+    const speed = smoothedSpeed(rs);
+    const run   = new Array(nodes.length).fill(0);
+    const fired = new Array(nodes.length).fill(false);
+    const acc   = { correct: [], false: [] };
     const steps = [];
     for (let u = windowMs[0]; u <= windowMs[1]; u += rs.dt) steps.push(Math.round(u / rs.dt));
+    const last = steps[steps.length - 1];
+    const expectedAt = (t) => reachAbs.filter((r) => r <= t).length;
+    const clip = (v) => Math.max(-1, Math.min(1, v));
 
-    let expected = 0;
     for (let k = 0; k < rs.t.length; k++) {
-        while (expected < reachAbs.length && reachAbs[expected] <= rs.t[k]) expected++;
         for (let j = 0; j < nodes.length; j++) {
-            const d   = hypot(nodes[j].x - rs.x[k], nodes[j].y - rs.y[k]);
-            const now = d <= captureRadiusPx;
-            if (now && !inside[j] && j >= expected && d > 1e-6 && k + steps[steps.length - 1] < rs.t.length) {
-                const ux = (nodes[j].x - rs.x[k]) / d;
-                const uy = (nodes[j].y - rs.y[k]) / d;
-                const disp = steps.map((s) => ((rs.x[k + s] - rs.x[k]) * ux + (rs.y[k + s] - rs.y[k]) * uy) / d);
-                acc[j === expected ? 'correct' : 'false'].push(DataUtils.mean(disp));
-            }
-            inside[j] = now;
+            const d = hypot(nodes[j].x - rs.x[k], nodes[j].y - rs.y[k]);
+            const slowNear = speed[k] <= thresholdPxPerMs && d <= captureRadiusPx && d >= minDistancePx;
+            run[j] = slowNear ? run[j] + 1 : 0;
+            if (!slowNear) fired[j] = false;
+            if (run[j] !== minRun || fired[j]) continue;
+            fired[j] = true;
+
+            const k0 = k - minRun + 1;
+            const expected = expectedAt(rs.t[k0]);
+            const d0 = hypot(nodes[j].x - rs.x[k0], nodes[j].y - rs.y[k0]);
+            if (j < expected || d0 < 1e-6 || k0 + last >= rs.t.length) continue;
+            const ux = (nodes[j].x - rs.x[k0]) / d0;
+            const uy = (nodes[j].y - rs.y[k0]) / d0;
+            const disp = steps.map((st) =>
+                clip(((rs.x[k0 + st] - rs.x[k0]) * ux + (rs.y[k0 + st] - rs.y[k0]) * uy) / d0));
+            acc[j === expected ? 'correct' : 'false'].push(DataUtils.mean(disp));
         }
     }
     const mc = DataUtils.mean(acc.correct);
     const mf = DataUtils.mean(acc.false);
     return {
-        captureRadiusPx, windowMs,
+        thresholdPxPerMs, minRun, captureRadiusPx, minDistancePx, windowMs,
         nCorrect: acc.correct.length, nFalse: acc.false.length,
         meanDisplacementCorrect: mc, meanDisplacementFalse: mf,
         inhibitionIndex: mc !== null && mf !== null ? mc - mf : null,
