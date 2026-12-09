@@ -67,7 +67,7 @@ describe('Task Metric Calculations & Edge Cases', () => {
         expect(m['RT variability (SD)']).toBe('—');
     });
 
-    it('CPT-AX computes vigilance decrement across early, middle, and late thirds', () => {
+    it('CPT-AX reports errors, signal detection indices and RT measures', () => {
         const { buildMetrics } = TASK_REGISTRY['cpt'];
         const m = metricMap(buildMetrics([
             { isTarget: true,  correct: true,  reactionTime: 400 },
@@ -81,12 +81,11 @@ describe('Task Metric Calculations & Edge Cases', () => {
             { isTarget: false, correct: true,  falseAlarm: false },
         ]));
 
-        expect(m['Hit rate']).toBe('67%');
-        expect(m['False alarm rate']).toBe('33%');
+        expect(m['Omission errors']).toBe('1 / 3');
+        expect(m['Commission errors']).toBe('2 / 6');
         expect(m['Mean RT (hits)']).toBe('420 ms');
-        expect(m['Accuracy — early']).toBe('100%');
-        expect(m['Accuracy — middle']).toBe('67%');
-        expect(m['Accuracy — late']).toBe('33%');
+        expect(m['RT CV (hits)']).toBe('0.07');
+        expect(m['d′ SD']).toBe('—');
     });
 
     it('N-Back guards zero-target d′ and ignores null RTs in SD', () => {

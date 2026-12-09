@@ -7,9 +7,9 @@ import { eventBus, EVENTS } from '../../core/EventBus.js';
 
 const DOMAINS = [
     {
-        name: 'Attention & Inhibition',
-        desc: 'Evaluates selective attention, prepotent response suppression, and sustained vigilance across extended blocks.',
-        tasks: 'Stroop Color–Word, Go / No-Go, Continuous Performance (CPT-AX)',
+        name: 'Attention & Inhibitory Control',
+        desc: 'Evaluates selective attention and interference control (Stroop), response inhibition (Go / No-Go), and sustained attention with cue-based responding (CPT-AX, 80 trials).',
+        tasks: 'Stroop Color–Word, Go / No-Go, Continuous Performance (CPT-AX, 80 trials)',
     },
     {
         name: 'Working Memory',

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TASK_REGISTRY, computeDPrime, inverseNormalCdf } from '../../src/tasks/taskRegistry.js';
+import { computeDPrime, inverseNormalCdf, summarizeCpt } from '../../src/tasks/taskRegistry.js';
 
 describe('inverseNormalCdf', () => {
     it('matches known quantiles to 1e-6', () => {
@@ -24,12 +24,15 @@ describe('computeDPrime', () => {
     });
 });
 
-describe('CPT thirds', () => {
-    it('splits 10 trials into balanced 3/3/4 groups without losing any', () => {
-        const results = Array.from({ length: 10 }, (_, i) => ({ isTarget: false, correct: i < 3, falseAlarm: false }));
-        const metrics = Object.fromEntries(TASK_REGISTRY.cpt.buildMetrics(results).map((m) => [m.label, m.value]));
-        expect(metrics['Accuracy — early']).toBe('100%');
-        expect(metrics['Accuracy — middle']).toBe('0%');
-        expect(metrics['Accuracy — late']).toBe('0%');
+describe('CPT block variability', () => {
+    it('computes the sample SD of errors across blocks', () => {
+        const block = (n, missed) => [
+            { block: n, isTarget: true, correct: !missed, falseAlarm: false },
+            { block: n, isTarget: false, correct: true, falseAlarm: false },
+        ];
+        const s = summarizeCpt([...block(1, false), ...block(2, true)]);
+        expect(s.omissions).toBe(1);
+        expect(s.omissionsSd).toBeCloseTo(Math.SQRT1_2, 10);
+        expect(s.commissionsSd).toBe(0);
     });
 });

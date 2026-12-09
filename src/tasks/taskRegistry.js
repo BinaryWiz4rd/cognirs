@@ -29,12 +29,6 @@ function stdRT(arr) {
     return rts.length >= 2 ? DataUtils.std(rts) : null;
 }
 
-function splitThirds(arr) {
-    const n = arr.length;
-    const cut = (i) => Math.floor((i * n) / 3);
-    return [arr.slice(cut(0), cut(1)), arr.slice(cut(1), cut(2)), arr.slice(cut(2), n)];
-}
-
 export function inverseNormalCdf(p) {
     const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
         1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
@@ -73,6 +67,46 @@ export function computeDPrime({ hits, misses, falseAlarms, correctRejections }) 
     const hitRate = (hits + 0.5) / (nTargets + 1);
     const faRate  = (falseAlarms + 0.5) / (nNonTargets + 1);
     return inverseNormalCdf(hitRate) - inverseNormalCdf(faRate);
+}
+
+/** here are AX-CPT indices (Park & Waldman, 2014). */
+function cptIndices(trials) {
+    const targets     = trials.filter((r) => r.isTarget);
+    const nonTargets  = trials.filter((r) => !r.isTarget);
+    const omissions   = targets.filter((r) => !r.correct).length;
+    const commissions = nonTargets.filter((r) => r.falseAlarm).length;
+    const counts = { omissions, commissions, targets: targets.length, nonTargets: nonTargets.length };
+    if (!targets.length || !nonTargets.length) return { ...counts, dPrime: null, lnBeta: null };
+
+    const zHit = inverseNormalCdf((targets.length - omissions + 0.5) / (targets.length + 1));
+    const zFa  = inverseNormalCdf((commissions + 0.5) / (nonTargets.length + 1));
+    return { ...counts, dPrime: zHit - zFa, lnBeta: (zFa ** 2 - zHit ** 2) / 2 };
+}
+
+function sampleSd(values) {
+    const v = values.filter(Number.isFinite);
+    if (v.length < 2) return null;
+    const m = DataUtils.mean(v);
+    return Math.sqrt(v.reduce((sum, x) => sum + (x - m) ** 2, 0) / (v.length - 1));
+}
+
+export function summarizeCpt(results) {
+    const blockIds = [...new Set(results.map((r) => r.block).filter(Number.isFinite))];
+    const blocks   = blockIds.map((id) => cptIndices(results.filter((r) => r.block === id)));
+    const hitRTs   = validRTs(results.filter((r) => r.isTarget && r.correct));
+    const meanHitRT = hitRTs.length ? DataUtils.mean(hitRTs) : null;
+    const sdHitRT   = sampleSd(hitRTs);
+
+    return {
+        ...cptIndices(results),
+        meanHitRT,
+        sdHitRT,
+        cv:            sdHitRT !== null && meanHitRT ? sdHitRT / meanHitRT : null,
+        omissionsSd:   sampleSd(blocks.map((b) => (b.targets ? b.omissions : null))),
+        commissionsSd: sampleSd(blocks.map((b) => (b.nonTargets ? b.commissions : null))),
+        dPrimeSd:      sampleSd(blocks.map((b) => b.dPrime)),
+        lnBetaSd:      sampleSd(blocks.map((b) => b.lnBeta)),
+    };
 }
 
 export const TASK_REGISTRY = {
@@ -128,17 +162,21 @@ export const TASK_REGISTRY = {
         label: 'Continuous Performance Test',
         create: (cfg) => new ContinuousPerformanceTask(cfg),
         buildMetrics: (results) => {
-            const targets    = results.filter((r) => r.isTarget);
-            const nontargets = results.filter((r) => !r.isTarget);
-            const thirds     = splitThirds(results);
+            const s = summarizeCpt(results);
+            const num = (v) => (v === null ? '—' : v.toFixed(2));
 
             return [
-                { label: 'Hit rate',          value: pct(targets,    (r) => r.correct) },
-                { label: 'False alarm rate',  value: pct(nontargets, (r) => r.falseAlarm) },
-                { label: 'Mean RT (hits)',    value: DataUtils.formatMs(meanRT(targets.filter((r) => r.correct))) },
-                { label: 'Accuracy — early',  value: pct(thirds[0], (r) => r.correct), note: 'First third' },
-                { label: 'Accuracy — middle', value: pct(thirds[1], (r) => r.correct), note: 'Middle third' },
-                { label: 'Accuracy — late',   value: pct(thirds[2], (r) => r.correct), note: 'Final third — vigilance decrement' },
+                { label: 'Omission errors',      value: `${s.omissions} / ${s.targets}`,      note: 'Missed A-X targets' },
+                { label: 'Commission errors',    value: `${s.commissions} / ${s.nonTargets}`, note: 'Responses to non-targets' },
+                { label: "d′ (sensitivity)",     value: num(s.dPrime) },
+                { label: 'ln β (response bias)', value: num(s.lnBeta), note: 'Lower = more impulsive style' },
+                { label: 'Omission SD',          value: num(s.omissionsSd),   note: 'Across blocks' },
+                { label: 'Commission SD',        value: num(s.commissionsSd), note: 'Across blocks' },
+                { label: 'd′ SD',                value: num(s.dPrimeSd),      note: 'Across blocks' },
+                { label: 'ln β SD',              value: num(s.lnBetaSd),      note: 'Across blocks' },
+                { label: 'Mean RT (hits)',       value: DataUtils.formatMs(s.meanHitRT) },
+                { label: 'RT SD (hits)',         value: DataUtils.formatMs(s.sdHitRT) },
+                { label: 'RT CV (hits)',         value: num(s.cv), note: 'SD ÷ mean' },
             ];
         },
     },
@@ -276,9 +314,9 @@ export const TASK_REGISTRY = {
 };
 
 export const SETUP_BATTERY = [
-    { id: 'stroop',    taskId: 'stroop',        config: {},                       label: 'Stroop Color-Word',               sub: '24 trials · selective attention & inhibition',   group: 'Attention & Inhibition' },
-    { id: 'go-no-go',  taskId: 'go-no-go',      config: {},                       label: 'Go / No-Go',                      sub: '60 trials · response inhibition',                group: 'Attention & Inhibition' },
-    { id: 'cpt',       taskId: 'cpt',           config: {},                       label: 'Continuous Performance (CPT-AX)', sub: '100 trials · sustained attention & vigilance',   group: 'Attention & Inhibition' },
+    { id: 'stroop',    taskId: 'stroop',        config: {},                       label: 'Stroop Color-Word',               sub: '24 trials · selective attention & inhibition',   group: 'Attention & Inhibitory Control' },
+    { id: 'go-no-go',  taskId: 'go-no-go',      config: {},                       label: 'Go / No-Go',                      sub: '60 trials · response inhibition',                group: 'Attention & Inhibitory Control' },
+    { id: 'cpt',       taskId: 'cpt',           config: {},                       label: 'Continuous Performance (CPT-AX)', sub: '80 trials · ~2.5 min · attention & impulsivity', group: 'Attention & Inhibitory Control' },
     { id: 'nback-1',   taskId: 'n-back',        config: { n: 1 },                 label: '1-Back Task',                     sub: '30 trials · working memory (low load)',          group: 'Working Memory' },
     { id: 'nback-2',   taskId: 'n-back',        config: { n: 2 },                 label: '2-Back Task',                     sub: '30 trials · working memory (high load)',         group: 'Working Memory' },
     { id: 'nback-3',   taskId: 'n-back',        config: { n: 3 },                 label: '3-Back Task',                     sub: '30 trials · working memory (highest load)',      group: 'Working Memory' },

@@ -12,7 +12,7 @@ import { stateManager }              from '../../core/StateManager.js';
 import { toast }                     from '../components/Toast.js';
 import { enhanceSelect }             from '../components/CustomSelect.js';
 
-const GROUPS = ['Attention & Inhibition', 'Working Memory', 'Executive Function'];
+const GROUPS = ['Attention & Inhibitory Control', 'Working Memory', 'Executive Function'];
 let draftMemory = {};
 
 function loadDraft() {

@@ -6,6 +6,7 @@
  * IMPORTANT: the thresholds below are fixed rule-of-thumb ranges for the
  * simplified tasks used in COGNIRS. They are NOT clinical norms and carry no
  * age / sex adjustment. The output is descriptive, never diagnostic.
+ * CPT-AX is reported as raw metrics only and is not graded.
  */
 
 import { DataUtils }                from '../utils/DataUtils.js';
@@ -22,8 +23,6 @@ const TIPS = {
         'Practise tasks with conflicting cues, trim multitasking and try short mindfulness-based attention exercises. Slow down slightly on conflicting items to protect accuracy.',
     inhibition:
         'Use a deliberate "pause - check - respond" habit, train with stop-signal or go/no-go practice and add regular aerobic exercise; avoid working under heavy time pressure.',
-    sustained:
-        'Work in focused blocks with short breaks (e.g. 25 / 5 min), remove distractions, protect sleep and keep regular aerobic activity to reduce the late-session drop.',
     nback:
         'Practise n-back variants progressively, use chunking and silent rehearsal, and offload details to notes so working memory is kept for the hard part of a task.',
     digitForward:
@@ -68,12 +67,6 @@ function validRTs(arr) {
 const pctOf = (n, d) => (d > 0 ? (n / d) * 100 : null);
 const fmtPct = (v) => (v === null ? '—' : `${Math.round(v)}%`);
 
-function splitThirds(arr) {
-    const n = arr.length;
-    const cut = (i) => Math.floor((i * n) / 3);
-    return [arr.slice(cut(0), cut(1)), arr.slice(cut(2), n)];
-}
-
 function indicatorStroop(t) {
     const r = t.results ?? [];
     if (!r.length) return null;
@@ -87,7 +80,7 @@ function indicatorStroop(t) {
         grade(interference, { strong: 100, weak: 200, higherIsBetter: false }),
     ]);
     return {
-        id: 'stroop', area: 'Selective attention & interference control', domain: 'Attention & Inhibition',
+        id: 'stroop', area: 'Selective attention & interference control', domain: 'Attention & Inhibitory Control',
         testIds: ['stroop'], level,
         detail: `accuracy ${fmtPct(acc)}${interference !== null ? `, interference ${Math.round(interference)} ms` : ''}`,
         tip: TIPS.stroop,
@@ -106,34 +99,10 @@ function indicatorGoNoGo(t) {
         grade(omission, { strong: 5, weak: 15, higherIsBetter: false }),
     ]);
     return {
-        id: 'go-no-go', area: 'Response inhibition', domain: 'Attention & Inhibition',
+        id: 'go-no-go', area: 'Response inhibition', domain: 'Attention & Inhibitory Control',
         testIds: ['go-no-go'], level,
         detail: `commission errors ${fmtPct(commission)}, omissions ${fmtPct(omission)}`,
         tip: TIPS.inhibition,
-    };
-}
-
-function indicatorCpt(t) {
-    const r = t.results ?? [];
-    const targets = r.filter((x) => x.isTarget);
-    const non = r.filter((x) => !x.isTarget);
-    if (!targets.length) return null;
-    const hit = pctOf(targets.filter((x) => x.correct).length, targets.length);
-    const fa = pctOf(non.filter((x) => x.falseAlarm).length, non.length);
-    const [early, late] = splitThirds(r);
-    const accEarly = pctOf(early.filter((x) => x.correct).length, early.length);
-    const accLate = pctOf(late.filter((x) => x.correct).length, late.length);
-    const decrement = accEarly !== null && accLate !== null ? accEarly - accLate : null;
-    const level = combine([
-        grade(hit, { strong: 90, weak: 75 }),
-        grade(fa, { strong: 10, weak: 25, higherIsBetter: false }),
-        grade(decrement, { strong: 5, weak: 12, higherIsBetter: false }),
-    ]);
-    return {
-        id: 'cpt', area: 'Sustained attention & vigilance', domain: 'Attention & Inhibition',
-        testIds: ['cpt'], level,
-        detail: `hits ${fmtPct(hit)}, false alarms ${fmtPct(fa)}${decrement !== null ? `, late-session change ${decrement > 0 ? '−' : '+'}${Math.abs(Math.round(decrement))} pp` : ''}`,
-        tip: TIPS.sustained,
     };
 }
 
@@ -276,7 +245,6 @@ export function buildIndicators(tests = []) {
     return [
         byId('stroop') ? indicatorStroop(byId('stroop')) : null,
         byId('go-no-go') ? indicatorGoNoGo(byId('go-no-go')) : null,
-        byId('cpt') ? indicatorCpt(byId('cpt')) : null,
         indicatorNBack(tests),
         indicatorDigitSpan(tests, 'forward'),
         indicatorDigitSpan(tests, 'backward'),
