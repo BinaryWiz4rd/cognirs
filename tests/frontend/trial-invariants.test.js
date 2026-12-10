@@ -43,16 +43,17 @@ describe('trial accounting invariants', () => {
     });
 
     it('go/no-go records every configured trial when the participant never responds', () => {
-        const ended = runToCompletion(new GoNoGoTask({ trials: 20 }), box);
-        expectContiguous(ended.results, 20);
+        const ended = runToCompletion(new GoNoGoTask({ trials: 24 }), box);
+        expectContiguous(ended.results, 24);
     });
 
     it('go/no-go records every configured trial when the participant responds to every stimulus', () => {
-        const task = new GoNoGoTask({ trials: 20 });
+        const task = new GoNoGoTask({ trials: 24 });
         const ended = runToCompletion(task, box, { respond: (t) => t._phase === 'stim' });
-        expectContiguous(ended.results, 20);
-        expect(ended.results.filter((r) => r.isGo).length).toBe(16);
-        expect(ended.results.filter((r) => !r.isGo).length).toBe(4);
+        expectContiguous(ended.results, 24);
+        expect(ended.results.filter((r) => r.isGo).length).toBe(12);
+        expect(ended.results.filter((r) => !r.isGo).length).toBe(12);
+        expect(ended.results.filter((r) => !r.isGo).every((r) => r.commission)).toBe(true);
     });
 
     it('cpt records every configured trial', () => {
@@ -113,7 +114,7 @@ describe('BaseTask response semantics', () => {
     });
 
     it('stores null reaction time for omissions and correct rejections', () => {
-        const ended = runToCompletion(new GoNoGoTask({ trials: 20 }), box);
+        const ended = runToCompletion(new GoNoGoTask({ trials: 24 }), box);
         ended.results.forEach((r) => expect(r.reactionTime).toBeNull());
     });
 

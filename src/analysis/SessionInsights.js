@@ -14,6 +14,7 @@ import { computeDPrime }            from '../tasks/taskRegistry.js';
 import { summarizeDigitSpan }       from '../tasks/DigitSpanTask.js';
 import { summarizeBcst }            from '../tasks/BergCardSortingTask.js';
 import { summarizeTaskSwitching }   from '../tasks/CuedTaskSwitchingTask.js';
+import { summarizeGoNoGo }          from '../tasks/GoNoGoTask.js';
 import { analyzeHemodynamics, RESPONSE_EFFECT_SIZE } from './HemodynamicAnalysis.js';
 import { switchingIndices } from './TrailMakingMetrics.js';
 
@@ -89,20 +90,24 @@ function indicatorStroop(t) {
 }
 
 function indicatorGoNoGo(t) {
-    const r = t.results ?? [];
-    const nogo = r.filter((x) => !x.isGo);
-    const go = r.filter((x) => x.isGo);
-    if (!nogo.length) return null;
-    const commission = pctOf(nogo.filter((x) => x.commission).length, nogo.length);
-    const omission = pctOf(go.filter((x) => x.omission).length, go.length);
+    const s = summarizeGoNoGo(t.results ?? []);
+    // Main index: commission rate in the rare-No-go condition, where inhibition is demanding
+    // (Kolodny et al., 2020). Older sessions without a condition fall back to all No-Go trials.
+    const source = s.rare.nogo ? s.rare : s.all;
+    if (!source.nogo) return null;
+    const commission = pctOf(source.commissions, source.nogo);
+    const omission = pctOf(s.all.omissions, s.all.go);
+    // Commission: strong <= 4% (neurotypical rare-No-go rate in the article), weak > 20%
+    // (about 2 SD above the article's ADHD mean of 7.6 +/- 5.7%). With 9 rare No-Go trials one
+    // error (11%) is still typical.
     const level = combine([
-        grade(commission, { strong: 15, weak: 30, higherIsBetter: false }),
+        grade(commission, { strong: 4, weak: 20, higherIsBetter: false }),
         grade(omission, { strong: 5, weak: 15, higherIsBetter: false }),
     ]);
     return {
         id: 'go-no-go', area: 'Response inhibition', domain: 'Attention & Inhibitory Control',
         testIds: ['go-no-go'], level,
-        detail: `commission errors ${fmtPct(commission)}, omissions ${fmtPct(omission)}`,
+        detail: `commission errors ${fmtPct(commission)}${s.rare.nogo ? ' (rare No-Go)' : ''}, omissions ${fmtPct(omission)}`,
         tip: TIPS.inhibition,
     };
 }

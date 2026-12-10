@@ -49,22 +49,28 @@ describe('Task Metric Calculations & Edge Cases', () => {
         expect(allIncongTimedOut['Interference effect']).toBe('—');
     });
 
-    it('Go / No-Go separates commissions/omissions and returns "—" for SD when fewer than 2 Go hits exist', () => {
+    it('Go / No-Go reports commissions, omissions and RT per condition', () => {
         const { buildMetrics } = TASK_REGISTRY['go-no-go'];
 
         const m = metricMap(buildMetrics([
-            { isGo: true,  correct: true,  timedOut: false, omission: false, reactionTime: 320 },
-            { isGo: true,  correct: false, timedOut: true,  omission: true,  reactionTime: null },
-            { isGo: false, correct: false, timedOut: false, commission: true,  correctRejection: false },
-            { isGo: false, correct: true,  timedOut: true,  commission: false, correctRejection: true },
+            { condition: 'rare-no-go',      isGo: true,  correct: true,  omission: false, reactionTime: 500 },
+            { condition: 'rare-no-go',      isGo: true,  correct: true,  omission: false, reactionTime: 520 },
+            { condition: 'rare-no-go',      isGo: true,  correct: false, omission: true,  reactionTime: null },
+            { condition: 'rare-no-go',      isGo: false, correct: false, commission: true,  correctRejection: false, reactionTime: 400 },
+            { condition: 'rare-no-go',      isGo: false, correct: true,  commission: false, correctRejection: true },
+            { condition: 'prevalent-no-go', isGo: true,  correct: true,  omission: false, reactionTime: 600 },
+            { condition: 'prevalent-no-go', isGo: false, correct: true,  commission: false, correctRejection: true },
+            { condition: 'prevalent-no-go', isGo: false, correct: true,  commission: false, correctRejection: true },
         ]));
 
-        expect(m['Go accuracy']).toBe('50%');
-        expect(m['Commission errors']).toBe('1 / 2');
-        expect(m['Omission errors']).toBe('1 / 2');
-        expect(m['Correct rejections']).toBe('1 / 2');
-        expect(m['Mean Go RT']).toBe('320 ms');
-        expect(m['RT variability (SD)']).toBe('—');
+        expect(m['Commission errors (rare No-Go)']).toBe('1 / 2 (50%)');
+        expect(m['Commission errors (prevalent No-Go)']).toBe('0 / 2 (0%)');
+        expect(m['Omission errors']).toBe('1 / 4 (25%)');
+        expect(m['Mean Go RT (rare No-Go)']).toBe('510 ms');
+        expect(m['Mean Go RT (prevalent No-Go)']).toBe('600 ms');
+        expect(m['RT variability (rare No-Go)']).toBe('14 ms');
+        expect(m['RT variability (prevalent No-Go)']).toBe('—');
+        expect(m['Prevalence RT effect']).toBe('90 ms');
     });
 
     it('CPT-AX reports errors, signal detection indices and RT measures', () => {

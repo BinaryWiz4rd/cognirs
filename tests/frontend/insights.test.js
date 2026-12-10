@@ -67,19 +67,23 @@ describe('hemodynamic analysis', () => {
 });
 
 describe('session insights', () => {
+    const gngRows = (condition, { go, nogo, commissions }) => [
+        ...Array.from({ length: go }, () => ({ condition, isGo: true, correct: true, reactionTime: 300 })),
+        ...Array.from({ length: commissions }, () => ({ condition, isGo: false, commission: true, correct: false })),
+        ...Array.from({ length: nogo - commissions }, () => ({ condition, isGo: false, correctRejection: true, correct: true })),
+    ];
     const goodGoNoGo = () => ({
         testId: 'go-no-go', name: 'Go', config: {},
         results: [
-            ...Array.from({ length: 40 }, () => ({ isGo: true, correct: true, reactionTime: 300 })),
-            ...Array.from({ length: 10 }, () => ({ isGo: false, correctRejection: true, correct: true })),
+            ...gngRows('rare-no-go',      { go: 27, nogo: 9,  commissions: 0 }),
+            ...gngRows('prevalent-no-go', { go: 9,  nogo: 27, commissions: 0 }),
         ],
     });
     const poorGoNoGo = () => ({
         testId: 'go-no-go', name: 'Go', config: {},
         results: [
-            ...Array.from({ length: 40 }, () => ({ isGo: true, correct: true, reactionTime: 300 })),
-            ...Array.from({ length: 5 }, () => ({ isGo: false, commission: true, correct: false })),
-            ...Array.from({ length: 5 }, () => ({ isGo: false, correctRejection: true, correct: true })),
+            ...gngRows('rare-no-go',      { go: 27, nogo: 9,  commissions: 4 }),
+            ...gngRows('prevalent-no-go', { go: 9,  nogo: 27, commissions: 1 }),
         ],
     });
 

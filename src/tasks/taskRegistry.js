@@ -1,5 +1,5 @@
 import { StroopTask }                from './StroopTask.js';
-import { GoNoGoTask }                from './GoNoGoTask.js';
+import { GoNoGoTask, summarizeGoNoGo }  from './GoNoGoTask.js';
 import { ContinuousPerformanceTask } from './ContinuousPerformanceTask.js';
 import { NBackTask }                 from './NBackTask.js';
 import { DigitSpanTask, summarizeDigitSpan } from './DigitSpanTask.js';
@@ -140,20 +140,18 @@ export const TASK_REGISTRY = {
         label: 'Go / No-Go Task',
         create: (cfg) => new GoNoGoTask(cfg),
         buildMetrics: (results) => {
-            const go        = results.filter((r) => r.isGo);
-            const nogo      = results.filter((r) => !r.isGo);
-            const comm      = nogo.filter((r) => r.commission);
-            const omit      = go.filter((r) => r.omission);
-            const cr        = nogo.filter((r) => r.correctRejection);
-            const correctGo = go.filter((r) => r.correct && !r.timedOut);
+            const s = summarizeGoNoGo(results);
+            const count = (n, d) => (d > 0 ? `${n} / ${d} (${Math.round((n / d) * 100)}%)` : '—');
 
             return [
-                { label: 'Go accuracy',         value: pct(go, (r) => r.correct) },
-                { label: 'Commission errors',   value: `${comm.length} / ${nogo.length}`, note: 'Failed inhibitions (No-Go presses)' },
-                { label: 'Omission errors',     value: `${omit.length} / ${go.length}`,   note: 'Missed Go responses' },
-                { label: 'Correct rejections',  value: `${cr.length} / ${nogo.length}` },
-                { label: 'Mean Go RT',          value: DataUtils.formatMs(meanRT(correctGo)) },
-                { label: 'RT variability (SD)', value: DataUtils.formatMs(stdRT(correctGo)) },
+                { label: 'Commission errors (rare No-Go)',      value: count(s.rare.commissions, s.rare.nogo),           note: 'Presses on No-Go trials; main index of response inhibition' },
+                { label: 'Commission errors (prevalent No-Go)', value: count(s.prevalent.commissions, s.prevalent.nogo), note: 'Same stimuli when No-Go is the common event' },
+                { label: 'Omission errors',                     value: count(s.all.omissions, s.all.go),                 note: 'Missed Go responses' },
+                { label: 'Mean Go RT (rare No-Go)',             value: DataUtils.formatMs(s.rare.meanRT),                note: 'Correct Go responses only' },
+                { label: 'Mean Go RT (prevalent No-Go)',        value: DataUtils.formatMs(s.prevalent.meanRT),           note: 'Correct Go responses only' },
+                { label: 'RT variability (rare No-Go)',         value: DataUtils.formatMs(s.rare.sdRT),                  note: 'SD of correct Go RTs' },
+                { label: 'RT variability (prevalent No-Go)',    value: DataUtils.formatMs(s.prevalent.sdRT),             note: 'SD of correct Go RTs' },
+                { label: 'Prevalence RT effect',                value: DataUtils.formatMs(s.prevalenceRtEffect),         note: 'RT prevalent − rare' },
             ];
         },
     },
@@ -315,7 +313,7 @@ export const TASK_REGISTRY = {
 
 export const SETUP_BATTERY = [
     { id: 'stroop',    taskId: 'stroop',        config: {},                       label: 'Stroop Color-Word',               sub: '24 trials · selective attention & inhibition',   group: 'Attention & Inhibitory Control' },
-    { id: 'go-no-go',  taskId: 'go-no-go',      config: {},                       label: 'Go / No-Go',                      sub: '60 trials · response inhibition',                group: 'Attention & Inhibitory Control' },
+    { id: 'go-no-go',  taskId: 'go-no-go',      config: {},                       label: 'Go / No-Go',                      sub: '72 trials · ~3 min · rare vs. prevalent No-Go inhibition', group: 'Attention & Inhibitory Control' },
     { id: 'cpt',       taskId: 'cpt',           config: {},                       label: 'Continuous Performance (CPT-AX)', sub: '80 trials · ~2.5 min · attention & impulsivity', group: 'Attention & Inhibitory Control' },
     { id: 'nback-1',   taskId: 'n-back',        config: { n: 1 },                 label: '1-Back Task',                     sub: '30 trials · working memory (low load)',          group: 'Working Memory' },
     { id: 'nback-2',   taskId: 'n-back',        config: { n: 2 },                 label: '2-Back Task',                     sub: '30 trials · working memory (high load)',         group: 'Working Memory' },

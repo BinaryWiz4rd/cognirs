@@ -30,21 +30,25 @@ describe('Attention & inhibition tasks (DOM & trial logic)', () => {
     });
 
     it('Go / No-Go records Go hit and No-Go commission error', () => {
-        const task = new GoNoGoTask({ trials: 2, stimMs: 5000, responseMs: 5000 });
+        const task = new GoNoGoTask({ trials: 2, practiceTrials: 0 });
         task.mount(box);
-        task._sequence = [{ isGo: true }, { isGo: false }];
+        const go   = { condition: 'rare-no-go', block: 1, isGo: true,  noGoType: null, isiMs: 1800, stimulus: { id: 'red-square', color: 'red', shape: 'square', noGoType: null } };
+        const nogo = { condition: 'rare-no-go', block: 1, isGo: false, noGoType: 'same-shape', isiMs: 1800, stimulus: { id: 'blue-square', color: 'blue', shape: 'square', noGoType: 'same-shape' } };
+        task._blocks = [[go, nogo], []];
+        task._sequence = [go, nogo];
+        task._blockIndex = 0;
+        task._practice = false;
+        task._renderScreen();
+        task._attachKey(task._makeResponseHandler());
 
-        task._phase = 'iti';
-        task._showStimulus();
+        task._runTrial(go);
         document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
-        expect(task.results[0]).toMatchObject({ correct: true, commission: false });
+        expect(task.results[0]).toMatchObject({ correct: true, commission: false, omission: false, condition: 'rare-no-go' });
 
-        task._trialIndex = 1;
-        task._responded = false;
-        task._phase = 'iti';
-        task._showStimulus();
+        task._posInBlock = 1;
+        task._runTrial(nogo);
         document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
-        expect(task.results[1]).toMatchObject({ correct: false, commission: true });
+        expect(task.results[1]).toMatchObject({ correct: false, commission: true, noGoType: 'same-shape' });
 
         task.unmount();
     });
