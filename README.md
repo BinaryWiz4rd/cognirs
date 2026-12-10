@@ -21,8 +21,8 @@ You need **Node.js 22+** and a Chromium-based browser (Chrome, Edge, or Brave).
 
 1. Clone the repository and open the folder:
    ```bash
-   git clone https://github.com/BinaryWiz4rd/cognirs-dashboard.git
-   cd cognirs-dashboard
+   git clone https://github.com/BinaryWiz4rd/cognirs.git
+   cd cognirs
    ```
 2. Install the dependencies:
    ```bash
