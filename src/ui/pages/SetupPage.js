@@ -70,8 +70,7 @@ export function renderSetupPage(mountEl) {
 
       <div class="setup-grid">
 
-        <div class="setup-left">
-          <div class="card">
+        <div class="card">
             <h3 style="margin-bottom: var(--space-md);">Participant</h3>
             <div class="setup-form">
               <div class="setup-form-row">
@@ -113,7 +112,7 @@ export function renderSetupPage(mountEl) {
             </div>
           </div>
 
-          <div class="card">
+        <div class="card">
             <h3 style="margin-bottom: 4px;">fNIRS device</h3>
             <p style="font-size: 0.83rem; color: var(--color-text-muted); margin-bottom: var(--space-md);">
               Run without a device in simulation mode, or connect through the Cortivision LSL bridge or a WebSerial COM port.
@@ -147,9 +146,8 @@ export function renderSetupPage(mountEl) {
               <button type="button" class="btn btn--sm" id="setup-connect">Connect</button>
             </div>
           </div>
-        </div>
 
-        <div class="card">
+        <div class="card setup-battery">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-md);">
             <h3>Cognitive battery</h3>
             <div style="display: flex; gap: var(--space-xs);">

@@ -1,15 +1,11 @@
 .setup-grid {
     display: grid;
-    grid-template-columns: 380px 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-lg);
-    align-items: start;
+    align-items: stretch;
 }
 
-.setup-left {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-lg);
-}
+.setup-battery { grid-column: 1 / -1; }
 
 .setup-form {
     display: flex;
