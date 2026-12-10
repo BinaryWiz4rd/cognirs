@@ -167,6 +167,9 @@ export class ContinuousPerformanceTask extends BaseTask {
           </span>
         </div>
       `,
+            references: [
+                'Park, Y., &amp; Waldman, I. D. (2014). <em>Neuropsychologia</em>, <em>61</em>, 45–55. https://doi.org/10.1016/j.neuropsychologia.2014.06.008',
+            ],
         });
     }
 

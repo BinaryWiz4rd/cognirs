@@ -238,6 +238,9 @@ export class CuedTaskSwitchingTask extends BaseTask {
         </div>` : ''}
         ${legendHtml(this._map)}
       `,
+            references: [
+                'Bugg, J. M., &amp; Braver, T. S. (2016). <em>Psychological Research</em>, <em>80</em>(5), 860–876. https://doi.org/10.1007/s00426-015-0686-5',
+            ],
         });
     }
 

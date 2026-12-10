@@ -231,6 +231,9 @@ export class StroopTask extends BaseTask {
           <span>${np} practice trials come first. They are not scored.</span>
         </div>` : ''}
       `,
+            references: [
+                'King, J. A., et al. (2007). <em>Behavioral and Brain Functions</em>, <em>3</em>, 42. https://doi.org/10.1186/1744-9081-3-42',
+            ],
         });
     }
 

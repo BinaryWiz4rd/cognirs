@@ -280,6 +280,9 @@ export class GoNoGoTask extends BaseTask {
         </div>` : ''}
         ${legendHtml()}
       `,
+            references: [
+                'Kolodny, T., et al. (2020). <em>NeuroImage: Clinical</em>, <em>25</em>, 102119. https://doi.org/10.1016/j.nicl.2019.102119',
+            ],
         });
     }
 

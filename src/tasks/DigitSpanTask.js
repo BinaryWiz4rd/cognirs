@@ -274,6 +274,9 @@ export class DigitSpanTask extends BaseTask {
           <div class="ds-legend__item"><kbd class="ds-kbd">⌫</kbd><span>delete last</span></div>
         </div>
       `,
+            references: [
+                'Woods, D. L., et al. (2011). <em>Journal of Clinical and Experimental Neuropsychology</em>, <em>33</em>(1), 101–111. https://doi.org/10.1080/13803395.2010.493149',
+            ],
         });
     }
 

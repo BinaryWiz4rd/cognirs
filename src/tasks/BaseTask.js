@@ -117,7 +117,12 @@ export class BaseTask {
         });
     }
 
-    _buildInstructionShell({ title, subtitle, bullets, keysHtml = '' }) {
+    /**
+     * @param {object}   opts
+     * @param {string[]} [opts.references] Source citations shown as a small
+     *        "Adapted from" note at the foot of the card (HTML allowed, e.g. <em>).
+     */
+    _buildInstructionShell({ title, subtitle, bullets, keysHtml = '', references = [] }) {
         this._container.innerHTML = `
       <div style="
         max-width: 580px;
@@ -183,6 +188,21 @@ export class BaseTask {
           ${keysHtml ? `
             <div style="padding-top: 4px;">
               ${keysHtml}
+            </div>
+          ` : ''}
+
+          ${references.length ? `
+            <div class="instr-references" style="
+              margin-top: 22px;
+              padding-top: 12px;
+              border-top: 1px solid var(--color-border, #ccdaf5);
+              font-size: 0.72rem;
+              line-height: 1.5;
+              color: var(--color-text-muted, #8aa4c0);
+              overflow-wrap: anywhere;
+            ">
+              <span style="font-weight: 600;">Adapted from</span>
+              ${references.map((r) => `<div style="margin-top: 2px;">${r}</div>`).join('')}
             </div>
           ` : ''}
         </div>

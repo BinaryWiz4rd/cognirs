@@ -329,6 +329,10 @@ export class BergCardSortingTask extends BaseTask {
           <span style="${KBD_LABEL}">choose the pile, left to right</span>
         </div>
       `,
+            references: [
+                'Fox, C. J., et al. (2013). <em>PLoS ONE</em>, <em>8</em>(5), e63885. https://doi.org/10.1371/journal.pone.0063885',
+                'Mueller, S. T., &amp; Piper, B. J. (2014). <em>Journal of Neuroscience Methods</em>, <em>222</em>, 250–259. https://doi.org/10.1016/j.jneumeth.2013.10.024',
+            ],
         });
     }
 

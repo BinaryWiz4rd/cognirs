@@ -160,6 +160,9 @@ export class NBackTask extends BaseTask {
           <span style="font-size:0.85rem; color:var(--color-text-muted,#8aa4c0);">= target match</span>
         </div>
       `,
+            references: [
+                'Ehlis, A.-C., et al. (2008). <em>Journal of Psychiatric Research</em>, <em>42</em>(14), 1060–1067. https://doi.org/10.1016/j.jpsychires.2007.11.011',
+            ],
         });
     }
 

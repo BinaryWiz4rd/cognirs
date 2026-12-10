@@ -152,6 +152,10 @@ export class TrailMakingTask extends BaseTask {
                 'If you notice a wrong circle, just tap the correct one — a mistake left in place will flash red',
                 `${this.config.count} circles total`,
             ].filter(Boolean),
+            references: [
+                'Oades, R. D., &amp; Christiansen, H. (2008). <em>Archives of Clinical Neuropsychology</em>, <em>23</em>(1), 21–32. https://doi.org/10.1016/j.acn.2007.09.002',
+                'Linari, I., et al. (2022). <em>Scientific Reports</em>, <em>12</em>, 14265. https://doi.org/10.1038/s41598-022-16431-9',
+            ],
         });
     }
 
