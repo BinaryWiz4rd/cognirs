@@ -4,6 +4,7 @@ import { renderHeader } from '../../src/ui/components/Header.js';
 import { renderSetupPage } from '../../src/ui/pages/SetupPage.js';
 import { stateManager } from '../../src/core/StateManager.js';
 import { eventBus, EVENTS } from '../../src/core/EventBus.js';
+import { SETUP_BATTERY } from '../../src/tasks/taskRegistry.js';
 
 describe('UI Navigation Guard & Setup Draft Persistence', () => {
     let mount;
@@ -59,5 +60,25 @@ describe('UI Navigation Guard & Setup Draft Persistence', () => {
         expect(mount.querySelector('#battery-count').textContent).toContain('1 of');
 
         cleanup2();
+    });
+
+    it('shows every battery task as a tile with a preview, size, duration and one-word construct', () => {
+        const cleanup = renderSetupPage(mount);
+
+        const tiles = [...mount.querySelectorAll('.setup-tile')];
+        expect(tiles).toHaveLength(SETUP_BATTERY.length);
+
+        SETUP_BATTERY.forEach((task) => {
+            const tile = tiles.find((t) => t.querySelector('.test-checkbox').value === task.id);
+            expect(tile, task.id).toBeTruthy();
+            expect(tile.querySelector('.setup-tile__title').textContent).toBe(task.label);
+            expect(tile.querySelector('.setup-tile__meta').textContent).toBe(`${task.size} · ${task.duration}`);
+            expect(tile.querySelector('.setup-tile__skill').textContent).toBe(task.skill);
+            expect(task.skill).toMatch(/^\S+$/);
+            expect(tile.querySelector('.setup-tile__preview svg.pv'), task.id).not.toBeNull();
+        });
+
+        expect(mount.querySelectorAll('.setup-group')).toHaveLength(3);
+        cleanup();
     });
 });

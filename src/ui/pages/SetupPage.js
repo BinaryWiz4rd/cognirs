@@ -11,6 +11,7 @@ import { fnirsDevice }               from '../../fnirs/FNIRSDevice.js';
 import { stateManager }              from '../../core/StateManager.js';
 import { toast }                     from '../components/Toast.js';
 import { enhanceSelect }             from '../components/CustomSelect.js';
+import { taskPreview }               from '../components/TaskPreviews.js';
 
 const GROUPS = ['Attention & Inhibitory Control', 'Working Memory', 'Executive Function'];
 let draftMemory = {};
@@ -42,15 +43,20 @@ export function renderSetupPage(mountEl) {
     const groupedHtml = GROUPS.map(group => {
         const tests = SETUP_BATTERY.filter(t => t.group === group);
         return `
-      <div style="margin-bottom: var(--space-md);">
+      <div class="setup-group">
         <div class="setup-group-title">${group}</div>
-        <div class="setup-test-list">
+        <div class="setup-tile-grid">
           ${tests.map(t => `
-            <label class="setup-test-item" title="${t.label} — ${t.sub}">
+            <label class="setup-tile">
               <input type="checkbox" class="test-checkbox" value="${t.id}" />
-              <div class="setup-test-item__body">
-                <span class="setup-test-item__label">${t.label}</span>
-                <span class="setup-test-item__sub">${t.sub}</span>
+              <span class="setup-tile__check" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="12" height="12"><path d="M3.5 8.5l3 3 6-7"/></svg>
+              </span>
+              <div class="setup-tile__preview">${taskPreview(t.taskId, t.config)}</div>
+              <div class="setup-tile__body">
+                <span class="setup-tile__title">${t.label}</span>
+                <span class="setup-tile__meta">${t.size} · ${t.duration}</span>
+                <span class="setup-tile__skill">${t.skill}</span>
               </div>
             </label>
           `).join('')}

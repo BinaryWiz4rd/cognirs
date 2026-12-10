@@ -312,19 +312,23 @@ export const TASK_REGISTRY = {
     },
 };
 
+/**
+ * Battery shown on the Setup page. `size` and `duration` describe the run (`duration` is the
+ * approximate time including practice), `skill` is the single construct the tile names.
+ */
 export const SETUP_BATTERY = [
-    { id: 'stroop',    taskId: 'stroop',        config: {},                       label: 'Stroop Color-Word',               sub: '48 trials · ~4 min · interference vs. neutral baseline', group: 'Attention & Inhibitory Control' },
-    { id: 'go-no-go',  taskId: 'go-no-go',      config: {},                       label: 'Go / No-Go',                      sub: '72 trials · ~3 min · rare vs. prevalent No-Go inhibition', group: 'Attention & Inhibitory Control' },
-    { id: 'cpt',       taskId: 'cpt',           config: {},                       label: 'Continuous Performance (CPT-AX)', sub: '80 trials · ~2.5 min · attention & impulsivity', group: 'Attention & Inhibitory Control' },
-    { id: 'nback-1',   taskId: 'n-back',        config: { n: 1 },                 label: '1-Back Task',                     sub: '30 trials · working memory (low load)',          group: 'Working Memory' },
-    { id: 'nback-2',   taskId: 'n-back',        config: { n: 2 },                 label: '2-Back Task',                     sub: '30 trials · working memory (high load)',         group: 'Working Memory' },
-    { id: 'nback-3',   taskId: 'n-back',        config: { n: 3 },                 label: '3-Back Task',                     sub: '30 trials · working memory (highest load)',      group: 'Working Memory' },
-    { id: 'digit-fwd', taskId: 'digit-span',    config: { variant: 'forward' },   label: 'Digit Span - Forward',            sub: '14 lists · adaptive 1:2 staircase · verbal short-term memory', group: 'Working Memory' },
-    { id: 'digit-bwd', taskId: 'digit-span',    config: { variant: 'backward' },  label: 'Digit Span - Backward',           sub: '14 lists · adaptive 1:2 staircase · verbal working memory', group: 'Working Memory' },
-    { id: 'tmt-a',     taskId: 'trail-making',  config: { variant: 'A' },         label: 'Trail Making - Part A',           sub: '25 nodes · processing speed · Connect-2 baseline',                    group: 'Executive Function' },
-    { id: 'tmt-b',     taskId: 'trail-making',  config: { variant: 'B' },         label: 'Trail Making - Part B',           sub: '25 nodes · cognitive flexibility',               group: 'Executive Function' },
-    { id: 'bcst',      taskId: 'bcst',          config: {},                       label: 'Berg Card Sorting (BCST-64)',     sub: '64 cards · set-shifting & perseveration',        group: 'Executive Function' },
-    { id: 'cued-switch', taskId: 'task-switching', config: {},                   label: 'Cued Task Switching',             sub: '40 trials · task switching & rule interference', group: 'Executive Function' },
+    { id: 'stroop',      taskId: 'stroop',         config: {},                      label: 'Stroop Color-Word',               size: '48 trials', duration: '~4 min',   skill: 'Interference', group: 'Attention & Inhibitory Control' },
+    { id: 'go-no-go',    taskId: 'go-no-go',       config: {},                      label: 'Go / No-Go',                      size: '72 trials', duration: '~3 min',   skill: 'Inhibition',   group: 'Attention & Inhibitory Control' },
+    { id: 'cpt',         taskId: 'cpt',            config: {},                      label: 'Continuous Performance (CPT-AX)', size: '80 trials', duration: '~2.5 min', skill: 'Vigilance',    group: 'Attention & Inhibitory Control' },
+    { id: 'nback-1',     taskId: 'n-back',         config: { n: 1 },                label: '1-Back Task',                     size: '30 trials', duration: '~1 min',   skill: 'Updating',     group: 'Working Memory' },
+    { id: 'nback-2',     taskId: 'n-back',         config: { n: 2 },                label: '2-Back Task',                     size: '30 trials', duration: '~1 min',   skill: 'Updating',     group: 'Working Memory' },
+    { id: 'nback-3',     taskId: 'n-back',         config: { n: 3 },                label: '3-Back Task',                     size: '30 trials', duration: '~1 min',   skill: 'Updating',     group: 'Working Memory' },
+    { id: 'digit-fwd',   taskId: 'digit-span',     config: { variant: 'forward' },  label: 'Digit Span - Forward',            size: '14 lists',  duration: '~3 min',   skill: 'Retention',    group: 'Working Memory' },
+    { id: 'digit-bwd',   taskId: 'digit-span',     config: { variant: 'backward' }, label: 'Digit Span - Backward',           size: '14 lists',  duration: '~3 min',   skill: 'Manipulation', group: 'Working Memory' },
+    { id: 'tmt-a',       taskId: 'trail-making',   config: { variant: 'A' },        label: 'Trail Making - Part A',           size: '25 nodes',  duration: '~1 min',   skill: 'Speed',        group: 'Executive Function' },
+    { id: 'tmt-b',       taskId: 'trail-making',   config: { variant: 'B' },        label: 'Trail Making - Part B',           size: '25 nodes',  duration: '~2 min',   skill: 'Flexibility',  group: 'Executive Function' },
+    { id: 'bcst',        taskId: 'bcst',           config: {},                      label: 'Berg Card Sorting (BCST-64)',     size: '64 cards',  duration: '~3 min',   skill: 'Set-shifting', group: 'Executive Function' },
+    { id: 'cued-switch', taskId: 'task-switching', config: {},                      label: 'Cued Task Switching',             size: '40 trials', duration: '~3 min',   skill: 'Switching',    group: 'Executive Function' },
 ];
 
 export function createTask(taskId, config = {}) {

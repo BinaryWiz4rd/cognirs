@@ -92,7 +92,7 @@ cognirs-dashboard/
 │   │   ├── TrailMakingTask.js
 │   │   └── taskRegistry.js        # Task metadata, factories, and metric builders
 │   ├── ui/
-│   │   ├── components/            # Header, StatusBar, Toast
+│   │   ├── components/            # Header, StatusBar, Toast, CustomSelect, TaskPreviews (Setup tile previews)
 │   │   └── pages/                 # HomePage, SetupPage, ResultsPage
 │   ├── utils/
 │   │   ├── DataUtils.js           # mean, std, median, movingAverage, normalize
