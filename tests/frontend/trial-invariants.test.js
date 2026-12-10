@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { GoNoGoTask } from '../../src/tasks/GoNoGoTask.js';
+import { StroopTask } from '../../src/tasks/StroopTask.js';
 import { ContinuousPerformanceTask } from '../../src/tasks/ContinuousPerformanceTask.js';
 import { NBackTask } from '../../src/tasks/NBackTask.js';
 import { CuedTaskSwitchingTask } from '../../src/tasks/CuedTaskSwitchingTask.js';
@@ -40,6 +41,15 @@ describe('trial accounting invariants', () => {
     afterEach(() => {
         vi.useRealTimers();
         box.remove();
+    });
+
+    it('stroop records every configured trial after the unscored practice, with null RT on timeouts', () => {
+        const ended = runToCompletion(new StroopTask({ trials: 12, practiceTrials: 3 }), box);
+        expectContiguous(ended.results, 12);
+        ended.results.forEach((r) => {
+            expect(r.timedOut).toBe(true);
+            expect(r.reactionTime).toBeNull();
+        });
     });
 
     it('go/no-go records every configured trial when the participant never responds', () => {

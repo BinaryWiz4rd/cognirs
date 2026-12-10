@@ -24,29 +24,39 @@ describe('TASK_REGISTRY & SETUP_BATTERY Integrity', () => {
 });
 
 describe('Task Metric Calculations & Edge Cases', () => {
-    it('Stroop calculates interference effect only from valid, correct RTs and guards null subtraction', () => {
+    it('Stroop computes effects against the neutral baseline from valid, correct RTs only', () => {
         const { buildMetrics } = TASK_REGISTRY['stroop'];
 
-        const valid = metricMap(buildMetrics([
-            { congruent: true,  correct: true,  timedOut: false, reactionTime: 500 },
-            { congruent: true,  correct: false, timedOut: false, reactionTime: 100 },
-            { congruent: false, correct: true,  timedOut: false, reactionTime: 650 },
+        const m = metricMap(buildMetrics([
+            { condition: 'neutral',     correct: true,  timedOut: false, reactionTime: 700 },
+            { condition: 'neutral',     correct: true,  timedOut: false, reactionTime: 800 },
+            { condition: 'neutral',     correct: true,  timedOut: false, reactionTime: 80 },   // premature, RT excluded
+            { condition: 'neutral',     correct: false, timedOut: false, reactionTime: 600 },
+            { condition: 'congruent',   correct: true,  timedOut: false, reactionTime: 700 },
+            { condition: 'congruent',   correct: true,  timedOut: false, reactionTime: 700 },
+            { condition: 'incongruent', correct: true,  timedOut: false, reactionTime: 900 },
+            { condition: 'incongruent', correct: false, timedOut: true,  reactionTime: null },
         ]));
 
-        expect(valid['Overall accuracy']).toBe('67%');
-        expect(valid['Congruent accuracy']).toBe('50%');
-        expect(valid['Incongruent accuracy']).toBe('100%');
-        expect(valid['Mean RT (congruent)']).toBe('500 ms');
-        expect(valid['Mean RT (incongruent)']).toBe('650 ms');
-        expect(valid['Interference effect']).toBe('150 ms');
+        expect(m['Overall accuracy']).toBe('75%');
+        expect(m['Error rate (neutral)']).toBe('25%');
+        expect(m['Error rate (congruent)']).toBe('0%');
+        expect(m['Error rate (incongruent)']).toBe('50%');
+        expect(m['Mean RT (neutral)']).toBe('750 ms');
+        expect(m['Mean RT (congruent)']).toBe('700 ms');
+        expect(m['Mean RT (incongruent)']).toBe('900 ms');
+        expect(m['Interference effect (RT)']).toBe('150 ms');
+        expect(m['Interference effect (errors)']).toBe('+25.0 pp');
+        expect(m['Facilitation effect (RT)']).toBe('50 ms');
+        expect(m['Interference rate']).toBe('0.67');
+        expect(m['Too slow']).toBe(1);
 
-        const allIncongTimedOut = metricMap(buildMetrics([
-            { congruent: true,  correct: true,  timedOut: false, reactionTime: 480 },
-            { congruent: false, correct: false, timedOut: true,  reactionTime: null },
+        const noIncongRT = metricMap(buildMetrics([
+            { condition: 'neutral',     correct: true,  timedOut: false, reactionTime: 480 },
+            { condition: 'incongruent', correct: false, timedOut: true,  reactionTime: null },
         ]));
-
-        expect(allIncongTimedOut['Mean RT (incongruent)']).toBe('—');
-        expect(allIncongTimedOut['Interference effect']).toBe('—');
+        expect(noIncongRT['Mean RT (incongruent)']).toBe('—');
+        expect(noIncongRT['Interference effect (RT)']).toBe('—');
     });
 
     it('Go / No-Go reports commissions, omissions and RT per condition', () => {

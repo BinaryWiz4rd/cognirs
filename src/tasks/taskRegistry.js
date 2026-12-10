@@ -1,4 +1,4 @@
-import { StroopTask }                from './StroopTask.js';
+import { StroopTask, summarizeStroop } from './StroopTask.js';
 import { GoNoGoTask, summarizeGoNoGo }  from './GoNoGoTask.js';
 import { ContinuousPerformanceTask } from './ContinuousPerformanceTask.js';
 import { NBackTask }                 from './NBackTask.js';
@@ -114,24 +114,25 @@ export const TASK_REGISTRY = {
         label: 'Stroop Color–Word Test',
         create: (cfg) => new StroopTask(cfg),
         buildMetrics: (results) => {
-            const cong         = results.filter((r) => r.congruent);
-            const incong       = results.filter((r) => !r.congruent);
-            const congMeanRT   = meanRT(cong.filter((r) => r.correct && !r.timedOut));
-            const incongMeanRT = meanRT(incong.filter((r) => r.correct && !r.timedOut));
-            const hasBothMeans = typeof congMeanRT === 'number' && typeof incongMeanRT === 'number'
-                && Number.isFinite(congMeanRT) && Number.isFinite(incongMeanRT);
+            const s = summarizeStroop(results);
+            const rate = (c) => (c.trials ? `${Math.round(c.errorRate * 100)}%` : '—');
+            const pp   = (v) => (typeof v === 'number' ? `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)} pp` : '—');
+            const num  = (v) => (typeof v === 'number' ? v.toFixed(2) : '—');
 
             return [
-                { label: 'Overall accuracy',      value: pct(results, (r) => r.correct) },
-                { label: 'Congruent accuracy',    value: pct(cong,    (r) => r.correct) },
-                { label: 'Incongruent accuracy',  value: pct(incong,  (r) => r.correct) },
-                { label: 'Mean RT (congruent)',   value: DataUtils.formatMs(congMeanRT) },
-                { label: 'Mean RT (incongruent)', value: DataUtils.formatMs(incongMeanRT) },
-                {
-                    label: 'Interference effect',
-                    value: hasBothMeans ? DataUtils.formatMs(incongMeanRT - congMeanRT) : '—',
-                    note: 'RT incongruent − congruent',
-                },
+                { label: 'Overall accuracy',            value: s.accuracy === null ? '—' : `${Math.round(s.accuracy * 100)}%` },
+                { label: 'Error rate (neutral)',        value: rate(s.neutral) },
+                { label: 'Error rate (congruent)',      value: rate(s.congruent) },
+                { label: 'Error rate (incongruent)',    value: rate(s.incongruent) },
+                { label: 'Mean RT (neutral)',           value: DataUtils.formatMs(s.neutral.meanRT),     note: 'Correct responses, 100–2000 ms' },
+                { label: 'Mean RT (congruent)',         value: DataUtils.formatMs(s.congruent.meanRT),   note: 'Correct responses, 100–2000 ms' },
+                { label: 'Mean RT (incongruent)',       value: DataUtils.formatMs(s.incongruent.meanRT), note: 'Correct responses, 100–2000 ms' },
+                { label: 'Interference effect (RT)',    value: DataUtils.formatMs(s.interferenceRT),     note: 'RT incongruent − neutral' },
+                { label: 'Interference effect (errors)', value: pp(s.interferenceError),                 note: 'Error rate incongruent − neutral' },
+                { label: 'Facilitation effect (RT)',    value: DataUtils.formatMs(s.facilitationRT),     note: 'RT neutral − congruent' },
+                { label: 'Interference rate',           value: num(s.interferenceRate),                  note: '(correct neutral − correct incongruent) ÷ correct neutral' },
+                { label: 'RT variability (CV)',         value: num(s.cv),                                note: 'SD ÷ mean of valid RTs' },
+                { label: 'Too slow',                    value: s.all.timeouts,                           note: 'No response within 2000 ms' },
             ];
         },
     },
@@ -312,7 +313,7 @@ export const TASK_REGISTRY = {
 };
 
 export const SETUP_BATTERY = [
-    { id: 'stroop',    taskId: 'stroop',        config: {},                       label: 'Stroop Color-Word',               sub: '24 trials · selective attention & inhibition',   group: 'Attention & Inhibitory Control' },
+    { id: 'stroop',    taskId: 'stroop',        config: {},                       label: 'Stroop Color-Word',               sub: '48 trials · ~4 min · interference vs. neutral baseline', group: 'Attention & Inhibitory Control' },
     { id: 'go-no-go',  taskId: 'go-no-go',      config: {},                       label: 'Go / No-Go',                      sub: '72 trials · ~3 min · rare vs. prevalent No-Go inhibition', group: 'Attention & Inhibitory Control' },
     { id: 'cpt',       taskId: 'cpt',           config: {},                       label: 'Continuous Performance (CPT-AX)', sub: '80 trials · ~2.5 min · attention & impulsivity', group: 'Attention & Inhibitory Control' },
     { id: 'nback-1',   taskId: 'n-back',        config: { n: 1 },                 label: '1-Back Task',                     sub: '30 trials · working memory (low load)',          group: 'Working Memory' },

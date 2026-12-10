@@ -15,6 +15,7 @@ import { summarizeDigitSpan }       from '../tasks/DigitSpanTask.js';
 import { summarizeBcst }            from '../tasks/BergCardSortingTask.js';
 import { summarizeTaskSwitching }   from '../tasks/CuedTaskSwitchingTask.js';
 import { summarizeGoNoGo }          from '../tasks/GoNoGoTask.js';
+import { summarizeStroop }          from '../tasks/StroopTask.js';
 import { analyzeHemodynamics, RESPONSE_EFFECT_SIZE } from './HemodynamicAnalysis.js';
 import { switchingIndices } from './TrailMakingMetrics.js';
 
@@ -70,21 +71,18 @@ const pctOf = (n, d) => (d > 0 ? (n / d) * 100 : null);
 const fmtPct = (v) => (v === null ? '—' : `${Math.round(v)}%`);
 
 function indicatorStroop(t) {
-    const r = t.results ?? [];
-    if (!r.length) return null;
-    const acc = pctOf(r.filter((x) => x.correct).length, r.length);
-    const rtOf = (list) => DataUtils.mean(validRTs(list.filter((x) => x.correct && !x.timedOut)));
-    const c = rtOf(r.filter((x) => x.congruent));
-    const i = rtOf(r.filter((x) => !x.congruent));
-    const interference = c !== null && i !== null ? i - c : null;
+    const s = summarizeStroop(t.results ?? []);
+    if (!s.trials) return null;
+    const acc = s.accuracy * 100;
+    const interference = s.interferenceRT;
     const level = combine([
         grade(acc, { strong: 95, weak: 85 }),
-        grade(interference, { strong: 100, weak: 200, higherIsBetter: false }),
+        grade(interference, { strong: 70, weak: 190, higherIsBetter: false }),
     ]);
     return {
         id: 'stroop', area: 'Selective attention & interference control', domain: 'Attention & Inhibitory Control',
         testIds: ['stroop'], level,
-        detail: `accuracy ${fmtPct(acc)}${interference !== null ? `, interference ${Math.round(interference)} ms` : ''}`,
+        detail: `accuracy ${fmtPct(acc)}${interference !== null ? `, interference ${Math.round(interference)} ms vs. neutral` : ''}`,
         tip: TIPS.stroop,
     };
 }

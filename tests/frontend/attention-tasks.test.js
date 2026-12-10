@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { StroopTask } from '../../src/tasks/StroopTask.js';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { StroopTask, CONDITION } from '../../src/tasks/StroopTask.js';
 import { GoNoGoTask } from '../../src/tasks/GoNoGoTask.js';
 import { ContinuousPerformanceTask } from '../../src/tasks/ContinuousPerformanceTask.js';
 
@@ -16,17 +16,78 @@ describe('Attention & inhibition tasks (DOM & trial logic)', () => {
         box.remove();
     });
 
-    it('Stroop scores ink color and ignores duplicate clicks', () => {
-        const task = new StroopTask({ trials: 2, displayMs: 5000, itiMs: 5000 });
+    it('Stroop records a click at once, flashes the frame like Go / No-Go and ignores duplicate clicks', () => {
+        vi.useFakeTimers();
+        const task = new StroopTask({ trials: 3, practiceTrials: 0 });
         task.mount(box);
         task.setup();
         const trial = task._trials[0];
+        vi.advanceTimersByTime(200);
         const btns = [...box.querySelectorAll('.stroop-choice-btn')];
-        btns.find((b) => b.dataset.color === trial.inkColor.name).click();
-        btns.find((b) => b.dataset.color !== trial.inkColor.name).click();
+        expect(btns.map((b) => b.dataset.color)).toEqual(['RED', 'GREEN', 'BLUE', 'YELLOW']);
+        btns.find((b) => b.dataset.color === trial.inkColor).click();
+        btns.find((b) => b.dataset.color !== trial.inkColor).click();
         expect(task.results).toHaveLength(1);
-        expect(task.results[0].correct).toBe(true);
+        expect(task.results[0]).toMatchObject({ correct: true, timedOut: false, response: trial.inkColor });
+        expect(btns.find((b) => b.dataset.color === trial.inkColor).classList.contains('stroop-choice-btn--selected')).toBe(true);
+        vi.advanceTimersByTime(150);
+        expect(box.querySelector('.stroop-choice-btn--selected')).toBeNull();
+        const frame = document.getElementById('stroop-display');
+        expect(frame.classList.contains('stroop-word-display--correct')).toBe(true);
+        vi.advanceTimersByTime(200);
+        expect(frame.classList.contains('stroop-word-display--correct')).toBe(false);
         task.unmount();
+        vi.useRealTimers();
+    });
+
+    it('Stroop ignores keys, gives no feedback for a missed test trial and keeps a fixed 4.4 s trial', () => {
+        vi.useFakeTimers();
+        const task = new StroopTask({ trials: 3, practiceTrials: 0 });
+        task.mount(box);
+        task.setup();
+        task._trials[0] = { condition: CONDITION.INCONGRUENT, word: 'RED', inkColor: 'BLUE' };
+        task._trials[1] = { condition: CONDITION.NEUTRAL, word: 'XXXX', inkColor: 'GREEN' };
+        task._runTrial(task._trials[0]);
+        vi.advanceTimersByTime(200 + 1600);
+        document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2' }));
+        expect(task.results).toHaveLength(0);
+        box.querySelector('.stroop-choice-btn[data-color="GREEN"]').click();
+        expect(task.results[0]).toMatchObject({ condition: 'incongruent', response: 'GREEN', correct: false });
+        expect(document.getElementById('stroop-display').classList.contains('stroop-word-display--wrong')).toBe(true);
+
+        vi.advanceTimersByTime(400 + 2200);
+        expect(task._current).toBe(task._trials[1]);
+        vi.advanceTimersByTime(200 + 2000);
+        expect(task.results[1]).toMatchObject({ condition: 'neutral', timedOut: true, correct: false, reactionTime: null });
+        expect(document.getElementById('stroop-display').classList.contains('stroop-word-display--wrong')).toBe(false);
+        task.unmount();
+        vi.useRealTimers();
+    });
+
+    it('Stroop sequence has 16 trials per condition, equal ink colours and balanced transitions', () => {
+        const task = new StroopTask();
+        expect(task.config).toMatchObject({ trials: 48, practiceTrials: 6, fixationMs: 200, stimMs: 1500, responseWindowMs: 2000, feedbackMs: 350, itiMs: 2200 });
+        const seq = task._generateSequence(48);
+        expect(seq).toHaveLength(48);
+        for (const c of ['neutral', 'congruent', 'incongruent']) {
+            const items = seq.filter((t) => t.condition === c);
+            expect(items).toHaveLength(16);
+            for (const ink of ['RED', 'GREEN', 'BLUE', 'YELLOW']) {
+                expect(items.filter((t) => t.inkColor === ink)).toHaveLength(4);
+            }
+        }
+        seq.forEach((t) => {
+            if (t.condition === 'neutral')     expect(t.word).toBe('XXXX');
+            if (t.condition === 'congruent')   expect(t.word).toBe(t.inkColor);
+            if (t.condition === 'incongruent') expect(t.word).not.toBe(t.inkColor);
+        });
+        const counts = {};
+        for (let i = 1; i < seq.length; i++) {
+            const k = `${seq[i - 1].condition}>${seq[i].condition}`;
+            counts[k] = (counts[k] ?? 0) + 1;
+        }
+        expect(Object.keys(counts)).toHaveLength(9);
+        Object.values(counts).forEach((n) => expect(Math.abs(n - 47 / 9)).toBeLessThanOrEqual(1.5));
     });
 
     it('Go / No-Go records Go hit and No-Go commission error', () => {

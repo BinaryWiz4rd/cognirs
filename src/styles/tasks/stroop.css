@@ -17,6 +17,17 @@
     transition: border-color 0.2s, background 0.2s;
 }
 
+.stroop-word-display--correct { border-color: var(--color-success); background: var(--color-success-bg); }
+.stroop-word-display--wrong   { border-color: var(--color-danger);  background: var(--color-danger-bg); }
+
+.stroop-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    user-select: none;
+}
+
 .stroop-word-text {
     font-size: 3.2rem;
     font-weight: 600;
@@ -24,12 +35,38 @@
     user-select: none;
 }
 
+.stroop-fixation {
+    font-size: 2.4rem;
+    font-weight: 300;
+    color: var(--color-text-muted);
+    line-height: 1;
+}
+
+.stroop-note {
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.7;
+    text-align: center;
+    color: var(--color-text-secondary);
+}
+
+.stroop-practice-label {
+    min-height: 1rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.stroop-progress--practice .progress-bar__fill { background: var(--color-text-muted); }
+
 .stroop-btn-grid {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: var(--space-sm);
     width: 100%;
-    max-width: 560px;
+    max-width: 480px;
 }
 
 .stroop-choice-btn {
@@ -42,7 +79,7 @@
     cursor: pointer;
     background: var(--color-surface-alt);
     color: var(--color-text);
-    transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
     letter-spacing: 0.04em;
 }
 
@@ -56,11 +93,46 @@
 .stroop-choice-btn:active:not(:disabled) { transform: scale(0.97); }
 .stroop-choice-btn:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 
+.stroop-choice-btn--selected,
+.stroop-choice-btn--selected:disabled {
+    opacity: 1;
+    background: var(--color-primary-xlt);
+    border-color: var(--color-primary);
+}
+
+.stroop-practice-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-lg);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+}
+
+.stroop-practice-row--demo { margin-bottom: 0; }
+
+.stroop-pill {
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--color-text-muted);
+    background: var(--color-bg-secondary);
+    padding: 3px 10px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--color-border);
+}
+
+/* Preview */
+
 .demo-stroop {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-lg);
+    gap: var(--space-md);
     padding: var(--space-xl);
     width: 100%;
 }
@@ -78,21 +150,40 @@
     transition: border-color 0.25s, background 0.25s;
 }
 
+.demo-stroop__display--correct { border-color: var(--color-success); background: var(--color-success-bg); }
+.demo-stroop__display--wrong   { border-color: var(--color-danger);  background: var(--color-danger-bg); }
+
 .demo-stroop__word {
     font-size: 2.6rem;
     font-weight: 600;
     user-select: none;
 }
 
+.demo-stroop__word--fixation {
+    font-size: 2rem;
+    font-weight: 300;
+    color: var(--color-text-muted);
+}
+
+.demo-stroop__label {
+    min-height: 1.4rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-align: center;
+    color: var(--color-primary);
+}
+
 .demo-stroop__buttons {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: var(--space-xs);
     width: 100%;
-    max-width: 440px;
+    max-width: 380px;
 }
 
 .demo-stroop__btn {
+    font-family: var(--font-sans);
     font-size: 0.75rem;
     font-weight: 600;
     padding: 10px 6px;
@@ -101,6 +192,7 @@
     background: var(--color-surface-alt);
     color: var(--color-text);
     cursor: default;
+    pointer-events: none;
     transition: transform 0.15s, box-shadow 0.15s;
 }
 
