@@ -5,7 +5,23 @@
 
 import { toast } from '../ui/components/Toast.js';
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+/**
+ * I came across an article about CSV Injection and added this
+ * check as an extra precaution, especially for user-entered
+ * text in the Notes section.
+ * 
+ * This is the article that inspired me:
+ * https://medium.com/%40vulnerable19/csv-injection-d1507ff859cf
+ *
+ * The formula prefixes checked below are based on the examples
+ * described in the OWASP Web Security Testing Guide.
+ *
+ * Reference: https://wstg.owasp.org/latest/11-Injection/12-CSV_Injection/
+ */
+const FORMULA_PREFIX = /^[\s\u0000-\u001f\u007f\u00a0\u200b\ufeff]*[=+\-@|\uff1d\uff0b\uff0d\uff20\uff5c]/;
+
+// plain numbers (like "-0.123") can never be formulas and must stay numeric.
+const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
 
 export const SessionExporter = {
 
@@ -134,8 +150,14 @@ export const SessionExporter = {
                 const t = typeof s.relativeTime === 'number'
                     ? s.relativeTime
                     : (typeof s.timestamp === 'number' ? s.timestamp : null);
-                rows[i - start] =
-                    `${_num(t, 3)},${s.deviceTimestamp ?? ''},${s.channel ?? ''},${_num(s.hbo, 6)},${_num(s.hbr, 6)},${simulated}`;
+                rows[i - start] = [
+                    _num(t, 3),
+                    s.deviceTimestamp ?? '',
+                    s.channel ?? '',
+                    _num(s.hbo, 6),
+                    _num(s.hbr, 6),
+                    simulated,
+                ].map(_escapeCSV).join(',');
             }
             chunks.push(rows.join('\n') + '\n');
         }
@@ -245,8 +267,11 @@ function _bool(val) {
 }
 
 function _escapeCSV(val) {
+    // its because real numbers are safe; everything else (strings, arrays, objects, etc)
+    // is stringified first and then checked, so no type can bypass the guard (see the docstring above)
+    const isRealNumber = typeof val === 'number' && Number.isFinite(val); 
     let str = String(val ?? '');
-    if (typeof val === 'string' && FORMULA_PREFIX.test(str)) {
+    if (!isRealNumber && !PLAIN_NUMBER.test(str) && FORMULA_PREFIX.test(str)) {
         str = `'${str}`;
     }
     if (/[",\n\r]/.test(str)) {

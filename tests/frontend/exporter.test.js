@@ -55,6 +55,49 @@ describe('SessionExporter', () => {
         expect(text).not.toMatch(/,=HYPERLINK/);
     });
 
+    it('neutralises formulas hidden behind whitespace, newlines, non-string types and other prefixes', async () => {
+        const s = session({
+            participant: { id: ' =1+1', group: '\n=cmd|calc', sex: '|calc', age: '@SUM(A1)' },
+            tests: [{
+                testId: 'stroop', name: '+cmd',
+                results: [{ trialIndex: 0, stimulus: { toString: () => '-2+3' }, key: '\t=1', letter: '\uff1d1+1', response: ['=a', 'b'] }],
+            }],
+        });
+        SessionExporter.toCSV(s);
+        const text = await readBlob(captured[0]);
+        const row = text.split('\n').slice(1).join('\n');
+        expect(row).toContain(`,' =1+1,`);
+        expect(row).toContain(`"'\n=cmd|calc"`);
+        expect(row).toContain(`'|calc`);
+        expect(row).toContain(`'@SUM(A1)`);
+        expect(row).toContain(`'+cmd`);
+        expect(row).toContain(`'-2+3`);
+        expect(row).toContain(`'\uff1d1+1`);
+        expect(row).toContain(`'=a-b`);
+    });
+
+    it('keeps genuine negative numbers numeric', async () => {
+        SessionExporter.toFNIRSCSV(session({ fnirs: { source: { simulated: false }, samples: [{ relativeTime: -1, channel: 0, hbo: -0.5, hbr: 0.3 }], markers: [] } }));
+        const text = await readBlob(captured[0]);
+        expect(text.trim().split('\n')[1]).toBe('-1.000,,0,-0.500000,0.300000,0');
+    });
+
+    it('escapes text fields in the fNIRS CSV (channel / device timestamp)', async () => {
+        SessionExporter.toFNIRSCSV(session({ fnirs: { source: { simulated: false }, samples: [{ relativeTime: 1, deviceTimestamp: '=1+1', channel: '@evil,x', hbo: 1, hbr: 1 }], markers: [] } }));
+        const text = await readBlob(captured[0]);
+        expect(text).toContain(`'=1+1,"'@evil,x"`);
+    });
+
+    it('neutralises formulas in the events CSV', async () => {
+        SessionExporter.toEventsCSV(session({
+            fnirs: { markers: [{ type: '=BAD', relativeTime: 1, payload: { label: '+x' } }] },
+            events: [{ type: '@evil', atMs: 2 }],
+        }));
+        const text = await readBlob(captured[0]);
+        expect(text).toContain(`fnirs_marker,'=BAD,1.000,'+x,`);
+        expect(text).toContain(`session_event,'@evil,2.000`);
+    });
+
     it('writes an empty reaction time for non-responses instead of -1', async () => {
         SessionExporter.toCSV(session());
         const text = await readBlob(captured[0]);
