@@ -7,7 +7,9 @@ import { eventBus, EVENTS } from '../../core/EventBus.js';
 import { stateManager }     from '../../core/StateManager.js';
 import { SessionExporter }  from '../../session/SessionExporter.js';
 import { TASK_REGISTRY }    from '../../tasks/taskRegistry.js';
-import { buildSessionInsights, LEVEL } from '../../analysis/SessionInsights.js';
+import { buildSessionInsights }       from '../../analysis/SessionInsights.js';
+import { buildMetricReferences }       from '../../analysis/NormativeReferences.js';
+import { renderReferenceBar, renderReferenceList } from '../components/ReferenceBar.js';
 
 const SEX_LABELS = { F: 'Female', M: 'Male' };
 
@@ -23,36 +25,20 @@ function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
 }
 
-const LEVEL_LABELS = {
-    [LEVEL.STRONG]:  'Strong',
-    [LEVEL.TYPICAL]: 'Typical',
-    [LEVEL.WEAK]:    'Needs work',
-};
-const LEVEL_BADGES = {
-    [LEVEL.STRONG]:  'badge--success',
-    [LEVEL.TYPICAL]: 'badge--neutral',
-    [LEVEL.WEAK]:    'badge--warning',
-};
-
-function renderIndicator(ind) {
-    return `
-        <li class="insight-item">
-          <div class="insight-item__head">
-            <span class="insight-item__area">${escapeHtml(ind.area)}</span>
-            <span class="badge ${LEVEL_BADGES[ind.level]}">${LEVEL_LABELS[ind.level]}</span>
-          </div>
-          <span class="insight-item__detail">${escapeHtml(ind.detail)}</span>
-          ${ind.level === LEVEL.WEAK ? `<span class="insight-item__tip"><strong>How to improve:</strong> ${escapeHtml(ind.tip)}</span>` : ''}
-        </li>`;
+function renderChips(list, mod) {
+    return list.map((i) => `<span class="insight-chip insight-chip--${mod}">${escapeHtml(i.short)}</span>`).join('');
 }
 
 function renderInsights(insights) {
     const { summary, indicators, strong, typical, weak, hemodynamics } = insights;
-    const group = (title, list) => list.length ? `
-        <div class="insight-group">
-          <h4 class="insight-group__title">${title}</h4>
-          <ul class="insight-list">${list.map(renderIndicator).join('')}</ul>
+    const row = (title, mod, body) => body ? `
+        <div class="insight-row">
+          <h4 class="insight-group__title insight-group__title--${mod}">${title}</h4>
+          <div class="insight-row__body">${body}</div>
         </div>` : '';
+
+    const todo = weak.length ? `<ul class="insight-todo-list">${weak.map((i) => `
+          <li class="insight-todo"><strong>${escapeHtml(i.short)}</strong><span>${escapeHtml(i.tip)}</span></li>`).join('')}</ul>` : '';
 
     return `
       <div class="card insights-card" style="margin:var(--space-xl) 0 var(--space-lg);">
@@ -60,9 +46,9 @@ function renderInsights(insights) {
         <p class="insights-summary">${escapeHtml(summary)}</p>
 
         ${indicators.length ? `
-          ${group('Strengths', strong)}
-          ${group('Areas to improve', weak)}
-          ${group('Typical range', typical)}
+          ${row('Good', 'good', renderChips(strong, 'good'))}
+          ${row('Average', 'avg', renderChips(typical, 'avg'))}
+          ${row('To work on', 'weak', todo)}
         ` : ''}
 
         <div class="insight-group">
@@ -73,10 +59,22 @@ function renderInsights(insights) {
         </div>
 
         <p class="insight-disclaimer">
-          Indicators use fixed rule-of-thumb ranges for these simplified tasks, not age- or sex-adjusted clinical norms,
-          and hemodynamic effects are exploratory within-session comparisons. This is a descriptive summary, not a diagnosis.
+          Rule-of-thumb ranges for simplified tasks, not age- or sex-adjusted clinical norms. Descriptive only, not a diagnosis.
         </p>
       </div>`;
+}
+
+function renderMetric(m, refs, cite) {
+    const spec = refs.get(m.label);
+    return `
+                <div class="results-metric${spec ? ' results-metric--ref' : ''}">
+                  <span class="results-metric__value">${escapeHtml(m.value)}</span>
+                  <span class="results-metric__label">${escapeHtml(m.label)}</span>
+                  ${m.note ? `<span class="results-metric__note">${escapeHtml(m.note)}</span>` : ''}
+                  ${spec
+                      ? renderReferenceBar(spec, cite)
+                      : '<span class="results-metric__noref">No reference found for this metric.</span>'}
+                </div>`;
 }
 
 export function renderResultsPage(mountEl) {
@@ -142,7 +140,8 @@ export function renderResultsPage(mountEl) {
 
       ${renderInsights(insights)}
 
-      ${tests.map(({ testId, name, results = [] }, i) => {
+      ${tests.map((test, i) => {
+        const { testId, name, results = [] } = test;
         const entry       = TASK_REGISTRY[testId];
         const label       = name || entry?.label || testId;
         const metrics     = entry ? entry.buildMetrics(results) : [];
@@ -152,6 +151,14 @@ export function renderResultsPage(mountEl) {
             ? `${scoredCount} scored / ${totalTrials} trials`
             : `${scoredCount} trials`;
 
+        const refs    = buildMetricReferences(test);
+        const sources = [];
+        const cite = (id) => {
+            if (!sources.includes(id)) sources.push(id);
+            return sources.indexOf(id) + 1;
+        };
+        const metricsHtml = metrics.map((m) => renderMetric(m, refs, cite)).join('');
+
         return `
           <div class="card results-test-card anim-slide-up anim-d${Math.min(i + 1, 5)}" style="margin-bottom:var(--space-md);">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-lg);">
@@ -160,15 +167,9 @@ export function renderResultsPage(mountEl) {
                 <span class="badge badge--neutral" style="margin-left:var(--space-sm);">${trialBadge}</span>
               </div>
             </div>
-            <div class="results-metrics-grid">
-              ${metrics.map(m => `
-                <div class="results-metric">
-                  <span class="results-metric__value">${escapeHtml(m.value)}</span>
-                  <span class="results-metric__label">${escapeHtml(m.label)}</span>
-                  ${m.note ? `<span class="results-metric__note">${escapeHtml(m.note)}</span>` : ''}
-                </div>
-              `).join('')}
+            <div class="results-metrics-grid">${metricsHtml}
             </div>
+            ${renderReferenceList(sources)}
           </div>
         `;
     }).join('')}

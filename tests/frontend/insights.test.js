@@ -151,7 +151,8 @@ describe('ResultsPage content', () => {
         const badges = [...mount.querySelectorAll('.results-participant-info .badge')];
         expect(badges.map((b) => b.textContent.trim())).toEqual(['ID: P1', 'Age: 20', 'Female']);
         badges.forEach((b) => expect(b.className).toBe('badge badge--neutral'));
-        expect(mount.textContent).not.toMatch(/ADHD|control|Simulated/i);
+        // the participant's own group / simulation flag is never shown in the header badges
+        expect(mount.querySelector('.results-participant-info').textContent).not.toMatch(/ADHD|control|Simulated/i);
         cleanup();
     });
 
@@ -171,5 +172,14 @@ describe('ResultsPage content', () => {
         expect(text).toContain('Summary & interpretation');
         expect(text).toContain('Hemodynamic analysis');
         cleanup();
+    });
+});
+
+describe('simulation mode and reference bars', () => {
+    it('skips the hemodynamic analysis for simulated sessions', () => {
+        const r = buildSessionInsights({ tests: [], fnirs: { source: { simulated: true }, samples: [{ relativeTime: 1, channel: 0, hbo: 1, hbr: 1 }], markers: [] } });
+        expect(r.hemodynamics.available).toBe(false);
+        expect(r.hemodynamics.simulated).toBe(true);
+        expect(r.hemodynamics.message).toMatch(/no real fNIRS samples were recorded/);
     });
 });

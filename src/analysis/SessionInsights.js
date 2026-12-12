@@ -1,7 +1,8 @@
 /**
- * Builds a plain-language summary of a finished session:
- * per-area performance indicators (strong / typical / needs work),
- * improvement tips and, when fNIRS data exist, a hemodynamic interpretation.
+ * Builds a short, plain-language summary of a finished session:
+ * per-area performance indicators (good / average / to work on), one-line tips for the weak areas
+ * and, when real fNIRS samples exist, a brief hemodynamic interpretation.
+ * In simulation mode no samples are recorded, so no hemodynamic analysis is produced.
  *
  * IMPORTANT: the thresholds below are fixed rule-of-thumb ranges for the
  * simplified tasks used in COGNIRS. They are NOT clinical norms and carry no
@@ -9,7 +10,6 @@
  * CPT-AX is reported as raw metrics only and is not graded.
  */
 
-import { DataUtils }                from '../utils/DataUtils.js';
 import { computeDPrime }            from '../tasks/taskRegistry.js';
 import { summarizeDigitSpan }       from '../tasks/DigitSpanTask.js';
 import { summarizeBcst }            from '../tasks/BergCardSortingTask.js';
@@ -22,23 +22,16 @@ import { switchingIndices } from './TrailMakingMetrics.js';
 export const LEVEL = { STRONG: 'strong', TYPICAL: 'typical', WEAK: 'weak' };
 
 const TIPS = {
-    stroop:
-        'Practise tasks with conflicting cues, trim multitasking and try short mindfulness-based attention exercises. Slow down slightly on conflicting items to protect accuracy.',
-    inhibition:
-        'Use a deliberate "pause - check - respond" habit, train with stop-signal or go/no-go practice and add regular aerobic exercise; avoid working under heavy time pressure.',
-    nback:
-        'Practise n-back variants progressively, use chunking and silent rehearsal, and offload details to notes so working memory is kept for the hard part of a task.',
-    digitForward:
-        'Group digits into chunks (e.g. 3-3-4), rehearse them aloud or silently and link them to meaningful patterns.',
-    digitBackward:
-        'Picture the sequence visually and read it back from the end; practise with short sequences first and grow the length gradually.',
-    flexibility:
-        'Practise task-switching (alternating rules or categories), plan the next step before moving and learn new skills that require changing strategy.',
-    speed:
-        'Aerobic exercise, enough sleep and short visual-scanning practice tend to help processing speed.',
+    stroop:        'Slow down slightly on conflicting items and practise tasks with competing cues.',
+    inhibition:    'Use a "pause - check - respond" habit and practise go/no-go or stop-signal tasks.',
+    nback:         'Practise n-back step by step; chunk items and rehearse them silently.',
+    digitForward:  'Group digits into chunks (e.g. 3-3-4) and rehearse them.',
+    digitBackward: 'Picture the sequence and read it back from the end; start with short lists.',
+    flexibility:   'Practise alternating rules or categories and plan the next step before switching.',
+    speed:         'Regular aerobic exercise, enough sleep and short visual-scanning practice help speed.',
 };
 
-const KEEP = 'Good result! Keep it up with regular practice.';
+const KEEP = 'Good result! Keep it up.';
 
 function grade(value, { strong, weak, higherIsBetter = true }) {
     if (value === null || value === undefined || !Number.isFinite(value)) return null;
@@ -246,6 +239,18 @@ function indicatorTaskSwitching(t) {
     };
 }
 
+const SHORT_NAMES = {
+    'stroop':         'Interference control (Stroop)',
+    'go-no-go':       'Response inhibition (Go/No-Go)',
+    'n-back':         'Working memory (n-back)',
+    'digit-forward':  'Digit span forward',
+    'digit-backward': 'Digit span backward',
+    'tmt-flex':       'Flexibility (Trail Making)',
+    'tmt-speed':      'Visuomotor speed (Trail Making)',
+    'bcst':           'Set-shifting (Card Sorting)',
+    'task-switching': 'Task switching',
+};
+
 export function buildIndicators(tests = []) {
     const byId = (id) => tests.find((t) => t.testId === id);
     return [
@@ -257,84 +262,39 @@ export function buildIndicators(tests = []) {
         indicatorTrail(tests),
         byId('bcst') ? indicatorBcst(byId('bcst')) : null,
         byId('task-switching') ? indicatorTaskSwitching(byId('task-switching')) : null,
-    ].filter((i) => i && i.level);
+    ].filter((i) => i && i.level).map((i) => ({ ...i, short: SHORT_NAMES[i.id] ?? i.area }));
 }
-
-const PATTERN_TEXT = {
-    activation:   'typical activation (HbO up, HbR down)',
-    ambiguous:    'HbO up without a clear HbR drop (can reflect motion or systemic changes)',
-    deactivation: 'HbO decrease (reduced engagement or deactivation)',
-    none:         'no clear response',
-};
 
 const fmtD = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`;
 
-function hemodynamicLines(h, indicators, tests) {
+function hemodynamicLines(h, tests) {
     const lines = [];
     const labelOf = (t) => t.name || tests.find((x) => x.testId === t.testId)?.name || t.testId;
 
-    lines.push(h.baseline === 'rest'
-        ? 'Responses are compared with the resting signal recorded before the first task.'
-        : 'No usable resting period was recorded before the first task, so each task is compared with the average level of the whole session; only relative differences between tasks are meaningful.');
-
     const active = h.tests.filter((t) => t.pattern === 'activation');
     const best = [...h.tests].sort((a, b) => b.hboEffect - a.hboEffect)[0];
-    lines.push(`${active.length} of ${h.tests.length} tasks showed a typical activation pattern. The strongest oxygenation increase was during "${labelOf(best)}" (HbO effect ${fmtD(best.hboEffect)} SD).`);
+    lines.push(`${active.length} of ${h.tests.length} tasks showed typical activation (HbO up, HbR down); strongest in "${labelOf(best)}" (${fmtD(best.hboEffect)} SD).`
+        + (h.baseline === 'rest' ? '' : ' No rest period was recorded, so tasks are compared with the session average.'));
 
-    const flat = h.tests.filter((t) => t.pattern === 'none' || t.pattern === 'deactivation');
+    const flat = h.tests.filter((t) => t.pattern !== 'activation');
     if (flat.length) {
-        lines.push(`Little or no activation: ${flat.map((t) => `"${labelOf(t)}" (${PATTERN_TEXT[t.pattern]})`).join('; ')}.`);
-    }
-    const amb = h.tests.filter((t) => t.pattern === 'ambiguous');
-    if (amb.length) {
-        lines.push(`Treat with caution (${PATTERN_TEXT.ambiguous}): ${amb.map((t) => `"${labelOf(t)}"`).join(', ')}.`);
+        lines.push(`Little or unclear activation: ${flat.map((t) => `"${labelOf(t)}"`).join(', ')}.`);
     }
 
-    // Behaviour x hemodynamics
-    const respOf = (id) => h.tests.find((t) => t.testId === id);
-    for (const ind of indicators.filter((i) => i.level === LEVEL.WEAK)) {
-        const resp = ind.testIds.map(respOf).filter(Boolean);
-        if (!resp.length) continue;
-        const mean = DataUtils.mean(resp.map((r) => r.hboEffect));
-        if (mean >= RESPONSE_EFFECT_SIZE) {
-            lines.push(`${ind.area}: weak performance despite a clear oxygenation increase - this can mean the task demanded high effort rather than low engagement.`);
-        } else {
-            lines.push(`${ind.area}: weak performance with little prefrontal activation - lower engagement or attention lapses may have contributed.`);
-        }
-    }
-
-    if (h.nBackLoad) {
-        lines.push(h.nBackLoad.increasing
-            ? 'The HbO response grew with n-back load (1 to 2 to 3), the expected pattern for working-memory demand.'
-            : h.nBackLoad.delta > 0
-                ? 'The HbO response was higher at 3-back than at 1-back, but did not increase steadily with load.'
-                : 'The HbO response did not rise with n-back load, which may indicate that the harder levels were not fully engaged or the signal was noisy.');
-    }
-
-    if (h.trend) {
-        if (h.trend.delta <= -RESPONSE_EFFECT_SIZE) {
-            lines.push(`Activation was lower in the later part of the session (${fmtD(h.trend.early)} → ${fmtD(h.trend.late)} SD), suggesting fatigue or falling engagement.`);
-        } else if (h.trend.delta >= RESPONSE_EFFECT_SIZE) {
-            lines.push('Activation increased towards the end of the session, which can reflect growing effort.');
-        } else {
-            lines.push('Activation stayed stable across the session.');
-        }
-    }
-
-    if (h.channels.length >= 2) {
-        const top = h.channels[0];
-        const low = h.channels[h.channels.length - 1];
-        lines.push(`Most responsive channel: Ch ${top.channel} (${fmtD(top.hboEffect)} SD); least responsive: Ch ${low.channel} (${fmtD(low.hboEffect)} SD).`);
+    if (h.trend && h.trend.delta <= -RESPONSE_EFFECT_SIZE) {
+        lines.push('Activation dropped towards the end of the session, which may reflect fatigue.');
     }
     return lines;
 }
 
+const SIMULATED_TEXT = 'Simulation mode: no real fNIRS samples were recorded, so there is no hemodynamic analysis.';
+
 const REASON_TEXT = {
-    'no-recording':       'No fNIRS recording is attached to this session.',
-    'cleared-on-reload':  'Raw fNIRS samples were removed when the page was reloaded, so hemodynamic analysis is not available.',
-    'no-samples':         'No fNIRS samples were recorded, so hemodynamic analysis is not available.',
-    'no-task-windows':    'Task markers were not long enough or are missing, so hemodynamic analysis is not available.',
-    'insufficient-signal':'The fNIRS signal during the tasks was too sparse or flat for analysis.',
+    'no-recording':       'No fNIRS recording is attached to this session, so there is no hemodynamic analysis.',
+    'cleared-on-reload':  'The raw fNIRS samples were removed when the page was reloaded, so there is no hemodynamic analysis.',
+    'no-samples':         'No fNIRS samples were recorded, so there is no hemodynamic analysis.',
+    'no-task-windows':    'Task markers are missing or too short, so there is no hemodynamic analysis.',
+    'insufficient-signal':'The fNIRS signal during the tasks was too sparse or flat to analyse.',
 };
 
 export function buildSessionInsights(session) {
@@ -346,19 +306,24 @@ export function buildSessionInsights(session) {
 
     let summary;
     if (!indicators.length) {
-        summary = 'There were not enough completed trials to summarise performance.';
+        summary = 'Not enough completed trials to summarise performance.';
     } else {
-        const parts = [`${indicators.length} performance areas were assessed: ${strong.length} strong, ${typical.length} typical and ${weak.length} needing attention.`];
-        if (strong.length) parts.push(`Strongest: ${strong.slice(0, 3).map((i) => i.area.toLowerCase()).join('; ')}.`);
-        if (weak.length) parts.push(`Main areas to work on: ${weak.slice(0, 3).map((i) => i.area.toLowerCase()).join('; ')}.`);
-        if (!weak.length) parts.push('No area stood out as a weakness.');
-        summary = parts.join(' ');
+        const focus = weak.length
+            ? `Main areas to work on: ${weak.slice(0, 3).map((i) => i.short.toLowerCase()).join('; ')}.`
+            : 'No clear weak area.';
+        summary = `${strong.length} good, ${typical.length} average, ${weak.length} to work on (${indicators.length} areas). ${focus}`;
     }
 
-    const hemo = analyzeHemodynamics(session?.fnirs);
-    const hemodynamics = hemo.available
-        ? { available: true, lines: hemodynamicLines(hemo, indicators, tests), data: hemo }
-        : { available: false, message: REASON_TEXT[hemo.reason] ?? REASON_TEXT['no-recording'] };
+    // skipping hemodynamic analysis when the session was simulated
+    let hemodynamics;
+    if (session?.fnirs?.source?.simulated) {
+        hemodynamics = { available: false, simulated: true, message: SIMULATED_TEXT };
+    } else {
+        const hemo = analyzeHemodynamics(session?.fnirs);
+        hemodynamics = hemo.available
+            ? { available: true, lines: hemodynamicLines(hemo, tests), data: hemo }
+            : { available: false, message: REASON_TEXT[hemo.reason] ?? REASON_TEXT['no-recording'] };
+    }
 
     return { summary, indicators, strong, typical, weak, hemodynamics, keepMessage: KEEP };
 }
