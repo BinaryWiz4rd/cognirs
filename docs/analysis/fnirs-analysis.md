@@ -83,7 +83,7 @@ These are descriptive and are **not graded**.
 | :--- | :--- | :--- |
 | N-Back | higher HbO with higher load in dlPFC; adults with ADHD show smaller HbO increases at 2-back in ventrolateral PFC; children with ADHD showed no difference in a face working-memory task | [Fishburn et al. (2014)](../references.md); [Ehlis et al. (2008)](../references.md); [Schecklmann et al. (2010)](../references.md) |
 | Stroop | lateral PFC activation in both groups; delayed response in boys with ADHD; stronger right dlPFC deoxy-Hb during interference (weak result: one of eight comparisons, no correction) | [Moser et al. (2009)](../references.md); [Yasumura et al. (2014)](../references.md) |
-| Trail Making | activation in dlPFC, frontopolar cortex and Broca's area in both parts; medium-sized larger dlPFC response in B than in A | [Hagen et al. (2014)](../references.md) |
+| Trail Making | activation in dlPFC, frontopolar cortex and Broca's area in both parts; younger-adult studies reviewed by Hagen et al. report broader/higher PFC HbO in B than A, whereas Hagen et al.'s older-adult sample (50–75 y) showed no corrected B vs. A difference (uncorrected medium-sized higher left dlPFC/Broca response in A) | [Hagen et al. (2014)](../references.md) |
 
 ## 8. Methodological conventions
 
