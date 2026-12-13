@@ -1,16 +1,18 @@
 # fNIRS response analysis
 
-This page explains how COGNIRS estimates a prefrontal response to each task. Code: `src/analysis/HemodynamicAnalysis.js`. The method is **exploratory and within-session**. It is not a clinical measure and the concentration unit of the device is not assumed.
+This page explains how COGNIRS estimates a prefrontal response to each task. Code: `src/analysis/HemodynamicAnalysis.js`. The method is **exploratory and within-session**. It is not a clinical measure and the concentration unit of the device is not assumed. Full bibliographic details are in [../references.md](../references.md).
 
 ## 1. Idea
 
-For every channel, the mean `HbO` and `HbR` during a task is compared with a **reference level**. The difference is divided by the reference spread, which gives a unit-free effect size (similar to Cohen's d).
+For every channel, the mean `HbO` and `HbR` during a task is compared with a **reference level**. The difference is divided by the reference spread, which gives a unit-free effect size analogous to Cohen's $d$ ([Cohen, 1988](../references.md)) and rest-period *z*-score normalization ([Yasumura et al., 2014](../references.md)):
 
-$$
-d_{\mathrm{HbO}} = \frac{\overline{\mathrm{HbO}}_{\text{task}} - \overline{\mathrm{HbO}}_{\text{ref}}}{SD_{\text{ref}}}
-$$
+$$d_{\mathrm{HbO}} = \frac{\overline{\mathrm{HbO}}_{\text{task}} - \overline{\mathrm{HbO}}_{\text{ref}}}{SD_{\text{ref}}}$$
 
-The same formula is used for `HbR`. Per task, the effects are averaged over all valid channels.
+The same formula is used for `HbR`:
+
+$$d_{\mathrm{HbR}} = \frac{\overline{\mathrm{HbR}}_{\text{task}} - \overline{\mathrm{HbR}}_{\text{ref}}}{SD_{\text{ref}}}$$
+
+Per task, the effects are averaged over all valid channels.
 
 ## 2. Processing steps
 
@@ -35,34 +37,32 @@ flowchart TD
 
 ## 3. Settings
 
-| Constant | Value | Meaning |
-| :--- | :--- | :--- |
-| `MIN_BASELINE_MS` | 2000 ms | shortest rest period that can be a reference |
-| `MIN_SAMPLES_PER_WIN` | 10 | fewest samples for a channel in one window |
-| `MIN_WINDOW_MS` | 3000 ms | shortest task window that is analysed |
-| `RESPONSE_EFFECT_SIZE` | 0.5 | effect size that counts as a response (Cohen's "medium" effect; Cohen, 1988; also used by Barth et al., 2016) |
+| Constant | Value | Meaning | Reference |
+| :--- | :--- | :--- | :--- |
+| `MIN_BASELINE_MS` | 2000 ms | shortest rest period that can be a reference | 2 s pre-task baseline ([Barth et al., 2016](../references.md); [Hong et al., 2026](../references.md)) |
+| `MIN_SAMPLES_PER_WIN` | 10 | fewest samples for a channel in one window | implementation guard |
+| `MIN_WINDOW_MS` | 3000 ms | shortest task window that is analysed | implementation guard |
+| `RESPONSE_EFFECT_SIZE` | 0.5 | effect size that counts as a response | Cohen's medium effect ([Cohen, 1988](../references.md); [Barth et al., 2016](../references.md)) |
 
 A channel is skipped when the reference SD is almost zero (below $10^{-9}$).
 
 ## 4. Pattern classification
 
-Let $\theta = 0.5$ (`RESPONSE_EFFECT_SIZE`).
+Let $\theta = 0.5$ (`RESPONSE_EFFECT_SIZE`; [Cohen, 1988](../references.md); [Barth et al., 2016](../references.md)).
 
-| Pattern | Rule |
-| :--- | :--- |
-| `activation` | $d_{\mathrm{HbO}} \ge \theta$ and $d_{\mathrm{HbR}} \le -\theta/2$ |
-| `ambiguous` | $d_{\mathrm{HbO}} \ge \theta$ and $d_{\mathrm{HbR}} > -\theta/2$ |
-| `deactivation` | $d_{\mathrm{HbO}} \le -\theta$ |
-| `none` | everything else |
-
-Typical activation means `HbO` goes **up** and `HbR` goes **down**.
+| Pattern | Rule | Basis |
+| :--- | :--- | :--- |
+| `activation` | $d_{\mathrm{HbO}} \ge \theta$ and $d_{\mathrm{HbR}} \le -\theta/2$ | Typical neurovascular coupling: `HbO` up, `HbR` down ([Cope & Delpy, 1988](../references.md)) |
+| `ambiguous` | $d_{\mathrm{HbO}} \ge \theta$ and $d_{\mathrm{HbR}} > -\theta/2$ | `HbR` has lower SNR and less consistent task decreases than `HbO` ([Hoshi, 2007](../references.md); [Plichta et al., 2006](../references.md)) |
+| `deactivation` | $d_{\mathrm{HbO}} \le -\theta$ | Inverted `HbO` response below $-\theta$ ([Cohen, 1988](../references.md); [Barth et al., 2016](../references.md)) |
+| `none` | everything else | Below response threshold $\theta$ |
 
 ## 5. Extra checks
 
-| Check | How it is computed | Source of the expectation |
+| Check | Formula / rule | Source of the expectation |
 | :--- | :--- | :--- |
-| N-Back load | needs 1-, 2- and 3-back; `increasing` is true when effect(1) < effect(2) < effect(3); `delta` = effect(3) - effect(1) | Fishburn et al. (2014): dlPFC activation grew with load |
-| Session trend | with at least 4 tasks: mean effect of the first half vs. the last half; a drop of 0.5 or more is reported as possible fatigue | heuristic |
+| N-Back load | needs 1-, 2- and 3-back; `increasing` is true when $d_{\mathrm{HbO}}(1) < d_{\mathrm{HbO}}(2) < d_{\mathrm{HbO}}(3)$; $\Delta = d_{\mathrm{HbO}}(3) - d_{\mathrm{HbO}}(1)$ | [Fishburn et al. (2014)](../references.md): bilateral dlPFC activation grew linearly with load |
+| Session trend | with at least 4 tasks: mean $d_{\mathrm{HbO}}$ of the first half vs. the last half; a drop of $\ge 0.5$ is reported as possible fatigue | heuristic |
 
 ## 6. When no analysis is shown
 
@@ -81,6 +81,16 @@ These are descriptive and are **not graded**.
 
 | Task | Expected prefrontal pattern | Reference |
 | :--- | :--- | :--- |
-| N-Back | higher HbO with higher load in dlPFC; adults with ADHD show smaller HbO increases at 2-back in ventrolateral PFC; children with ADHD showed no difference in a face working-memory task | Fishburn et al. (2014); Ehlis et al. (2008); Schecklmann et al. (2010) |
-| Stroop | lateral PFC activation in both groups; delayed response in boys with ADHD; stronger right dlPFC deoxy-Hb during interference (weak result: one of eight comparisons, no correction) | Moser et al. (2009); Yasumura et al. (2014) |
-| Trail Making | activation in dlPFC, frontopolar cortex and Broca's area in both parts; medium-sized larger dlPFC response in B than in A | Hagen et al. (2014) |
+| N-Back | higher HbO with higher load in dlPFC; adults with ADHD show smaller HbO increases at 2-back in ventrolateral PFC; children with ADHD showed no difference in a face working-memory task | [Fishburn et al. (2014)](../references.md); [Ehlis et al. (2008)](../references.md); [Schecklmann et al. (2010)](../references.md) |
+| Stroop | lateral PFC activation in both groups; delayed response in boys with ADHD; stronger right dlPFC deoxy-Hb during interference (weak result: one of eight comparisons, no correction) | [Moser et al. (2009)](../references.md); [Yasumura et al. (2014)](../references.md) |
+| Trail Making | activation in dlPFC, frontopolar cortex and Broca's area in both parts; medium-sized larger dlPFC response in B than in A | [Hagen et al. (2014)](../references.md) |
+
+## 8. Methodological conventions
+
+| Convention | Basis in literature |
+| :--- | :--- |
+| `HbO` rise + `HbR` drop (`activation`) | Standard neurovascular coupling under the modified Beer–Lambert law ([Cope & Delpy, 1988](../references.md)) |
+| Separating `ambiguous` (`HbO` up without `HbR` drop) | `HbR` shows lower SNR and less consistent task decreases than `HbO` ([Hoshi, 2007](../references.md); [Plichta et al., 2006](../references.md)) |
+| Baseline SD normalization ($d_{\mathrm{HbO}}$, $d_{\mathrm{HbR}}$) | Analogous to rest-period *z*-score standardization ([Yasumura et al., 2014](../references.md)) |
+| 2000 ms minimum baseline (`MIN_BASELINE_MS`) | Matches 2 s pre-task baseline windows used in fNIRS tasks ([Barth et al., 2016](../references.md); [Hong et al., 2026](../references.md)) |
+| `RESPONSE_EFFECT_SIZE = 0.5` | Cohen's medium effect size ([Cohen, 1988](../references.md)) and channel-marking threshold ([Barth et al., 2016](../references.md)) |
