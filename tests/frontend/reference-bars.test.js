@@ -61,7 +61,7 @@ describe('reference specs and bars', () => {
         expect(html).toContain('ADHD');
         expect(html).toMatch(/refbar--(normal|borderline|outside|unrated)/);
         expect(html).toContain('refbar__pill');
-        expect(cited).toEqual(expect.arrayContaining(['kolodny2017', 'kolodny2020']));
+        expect(cited).toEqual(['kolodny2020']);
         expect(renderReferenceList(['kolodny2020'])).toContain('doi.org/10.1016/j.nicl.2019.102119');
     });
 

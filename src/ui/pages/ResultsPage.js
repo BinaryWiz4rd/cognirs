@@ -59,7 +59,7 @@ function renderInsights(insights) {
         </div>
 
         <p class="insight-disclaimer">
-          Rule-of-thumb ranges for simplified tasks, not age- or sex-adjusted clinical norms. Descriptive only, not a diagnosis.
+          Ranges based on published healthy-control values for simplified tasks (child values for ages 12 and under where available), not clinical norms and not sex-adjusted. Descriptive only, not a diagnosis.
         </p>
       </div>`;
 }
@@ -151,7 +151,7 @@ export function renderResultsPage(mountEl) {
             ? `${scoredCount} scored / ${totalTrials} trials`
             : `${scoredCount} trials`;
 
-        const refs    = buildMetricReferences(test);
+        const refs    = buildMetricReferences(test, participant);
         const sources = [];
         const cite = (id) => {
             if (!sources.includes(id)) sources.push(id);

@@ -82,20 +82,27 @@ describe('session insights', () => {
     const poorGoNoGo = () => ({
         testId: 'go-no-go', name: 'Go', config: {},
         results: [
-            ...gngRows('rare-no-go',      { go: 27, nogo: 9,  commissions: 4 }),
+            ...gngRows('rare-no-go',      { go: 27, nogo: 9,  commissions: 7 }),   // 78 % commission errors
             ...gngRows('prevalent-no-go', { go: 9,  nogo: 27, commissions: 1 }),
         ],
     });
+    const child = { age: 10 };   // only children have published healthy Go/No-Go and n-back values
 
     it('grades strong and weak areas and only gives tips for weak ones', () => {
-        const strong = buildSessionInsights({ tests: [goodGoNoGo()], fnirs: null });
+        const strong = buildSessionInsights({ participant: child, tests: [goodGoNoGo()], fnirs: null });
         expect(strong.strong.map((i) => i.id)).toEqual(['go-no-go']);
         expect(strong.weak).toHaveLength(0);
 
-        const weak = buildSessionInsights({ tests: [poorGoNoGo()], fnirs: null });
+        const weak = buildSessionInsights({ participant: child, tests: [poorGoNoGo()], fnirs: null });
         expect(weak.weak[0].level).toBe(LEVEL.WEAK);
         expect(weak.weak[0].tip.length).toBeGreaterThan(10);
         expect(weak.summary).toMatch(/response inhibition/);
+    });
+
+    it('does not grade Go/No-Go or n-back for adults, because no healthy adult values are published', () => {
+        const adult = { age: 30 };
+        const nb = { testId: 'n-back', config: { n: 2 }, results: [{ isTarget: true, hit: true }, {}] };
+        expect(buildSessionInsights({ participant: adult, tests: [goodGoNoGo(), nb] }).indicators).toHaveLength(0);
     });
 
     it('computes d-prime based grading for n-back at the highest level', () => {
@@ -106,8 +113,9 @@ describe('session insights', () => {
                 ...Array.from({ length: 20 }, () => (good ? {} : { falseAlarm: true })),
             ],
         });
-        expect(buildSessionInsights({ tests: [mk(1, true), mk(3, true)] }).strong[0].id).toBe('n-back');
-        expect(buildSessionInsights({ tests: [mk(2, false)] }).weak[0].id).toBe('n-back');
+        const kid = { participant: { age: 10 } };
+        expect(buildSessionInsights({ ...kid, tests: [mk(1, true), mk(3, true)] }).strong[0].id).toBe('n-back');
+        expect(buildSessionInsights({ ...kid, tests: [mk(2, false)] }).weak[0].id).toBe('n-back');
     });
 
     it('includes the hemodynamic interpretation when fNIRS data exist, and a message otherwise', () => {

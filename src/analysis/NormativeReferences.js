@@ -1,16 +1,20 @@
 /**
  * Published Control / ADHD reference values for the metrics shown on the Results page,
- * and the helpers that turn them into a reference bar.
+ * plus the helpers that turn them into a "per-metric dual-track" reference bar.
  *
  * IMPORTANT
  * - A group with no published value for a metric is simply left out; the bar then prints
  *   "no reference found for this metric" for that group.
  * - The samples differ in age, task version and group definition from your participant, so the
  *   bars are descriptive context, not clinical norms and not a diagnosis.
- * - CPT-AX, n-back and Trail Making have no comparable published values for these task versions,
- *   so they carry no reference bars (see docs/TECHNICAL.md, section 6.3).
+ * - Participants aged 12 or younger get child references where a child sample exists (Go/No-Go
+ *   commission errors and Go RT, n-back d'); for them the adult Go/No-Go bars are left out.
+ * - CPT-AX has no comparable published values for this task version, so it carries no reference
+ *   bars (see docs/TECHNICAL.md, section 6.3).
  */
 
+import { computeDPrime }          from '../tasks/taskRegistry.js';
+import { ageBandOf }              from './Cutoffs.js';
 import { summarizeStroop }        from '../tasks/StroopTask.js';
 import { summarizeGoNoGo }        from '../tasks/GoNoGoTask.js';
 import { summarizeDigitSpan }     from '../tasks/DigitSpanTask.js';
@@ -29,13 +33,25 @@ export const SOURCES = {
         citation: 'King, J. A., et al. (2007). <em>Behavioral and Brain Functions</em>, <em>3</em>, 42. https://doi.org/10.1186/1744-9081-3-42',
         sample:   'Table 2: 22 adults with persistent ADHD vs. 22 matched healthy controls (18-45 y), same 4-colour manual Stroop paradigm. SD = SEM × √22.',
     },
-    kolodny2017: {
-        citation: 'Kolodny, T., Mevorach, C., &amp; Shalev, L. (2017). <em>Cortex</em>, <em>88</em>, 173–185. https://doi.org/10.1016/j.cortex.2016.12.012',
-        sample:   '20 healthy adults, rare- and prevalent-No-go runs; group means only (SD not reported).',
-    },
     kolodny2020: {
         citation: 'Kolodny, T., et al. (2020). <em>NeuroImage: Clinical</em>, <em>25</em>, 102119. https://doi.org/10.1016/j.nicl.2019.102119',
-        sample:   'Section 3.1: 37 adults with ADHD (mean age 26.6), same rare/prevalent-No-go task.',
+        sample: 'Sections 2.1 & 3.1: 37 adults with ADHD (mean age 26.6, 19-34 y), same rare/prevalent-No-go task. No healthy control group.',
+    },
+    vaurio2009: {
+        citation: 'Vaurio, R. G., Simmonds, D. J., &amp; Mostofsky, S. H. (2009). <em>Neuropsychologia</em>, <em>47</em>(12), 2389–2396. https://doi.org/10.1016/j.neuropsychologia.2009.01.022',
+        sample:   'Table 2, simple Go/No-go task (3:1 Go to No-go): 83 healthy children vs. 57 children with ADHD, 8-13 y.',
+    },
+    yan2023: {
+        citation: 'Yan, X., &amp; Huang-Pollock, C. (2023). <em>Research on Child and Adolescent Psychopathology</em>, <em>51</em>(10), 1497–1509. https://doi.org/10.1007/s10802-023-01080-x',
+        sample:   'Table 1: letter n-back, 99 trials per level: 32 healthy children vs. 46 children with ADHD, 8-12 y.',
+    },
+    fishburn2014: {
+        citation: 'Fishburn, F. A., et al. (2014). <em>Frontiers in Human Neuroscience</em>, <em>8</em>, 76. https://doi.org/10.3389/fnhum.2014.00076',
+        sample: 'Subjects & Results: 16 healthy young adults recruited (18-24 y; n = 11 in behavioral paired comparisons, t(10)), letter n-back; mean RT of correct trials, group means only. No ADHD group.',
+    },
+    zhao2026: {
+        citation: 'Zhao, S., et al. (2026). <em>npj Digital Medicine</em>. https://doi.org/10.1038/s41746-026-02346-6',
+        sample: 'Study 1, Table 2: 194 English-speaking healthy adults (mean age 31.60), digital 25-node Trail Making on a touch device. No ADHD group.',
     },
     woods2011: {
         citation: 'Woods, D. L., et al. (2011). <em>Journal of Clinical and Experimental Neuropsychology</em>, <em>33</em>(1), 101–111. https://doi.org/10.1080/13803395.2010.493149',
@@ -85,31 +101,39 @@ function stroopEntries(results) {
         entry('Mean RT (neutral)',        s.neutral.meanRT,     { ...ms, control: normSem(772, 30, n, K), adhd: normSem(880, 37, n, K) }),
         entry('Mean RT (congruent)',      s.congruent.meanRT,   { ...ms, control: normSem(741, 32, n, K), adhd: normSem(863, 41, n, K) }),
         entry('Mean RT (incongruent)',    s.incongruent.meanRT, { ...ms, control: normSem(841, 27, n, K), adhd: normSem(999, 45, n, K) }),
-        // Differences of the group means in Table 2 (841 - 772 and 999 - 880); the paper gives no SD for them.
+        // Differences of the group means in Table 2; the paper gives no SD for them.
         entry('Interference effect (RT)', s.interferenceRT, { ...ms, min0: false, control: meanOnly(69, K, n), adhd: meanOnly(119, K, n) }),
-        // 5.0 - 3.6 and 9.9 - 4.8 percentage points.
         entry('Interference effect (errors)',
             finite(s.interferenceError) ? s.interferenceError * 100 : null,
             { unit: ' pp', decimals: 1, dir: 'lower', min0: false, control: meanOnly(1.4, K, n), adhd: meanOnly(5.1, K, n) }),
     ];
 }
 
-function goNoGoEntries(results) {
+function goNoGoEntries(results, age = null) {
     const s = summarizeGoNoGo(results);
     if (!s.trials) return [];
-    const C17 = 'kolodny2017';
+    if (ageBandOf(age) === 'child') {
+        const V = 'vaurio2009';
+        return [
+            entry('Commission errors (rare No-Go)', s.rare.nogo ? s.rare.commissionRate * 100 : null,
+                { unit: '%', decimals: 1, dir: 'lower', control: norm(29, 19, V, 83), adhd: norm(38, 20, V, 57) }),
+            entry('Mean Go RT (rare No-Go)', s.rare.meanRT,
+                { unit: 'ms', decimals: 0, dir: 'lower', control: norm(395.6, 109.5, V, 83), adhd: norm(401.6, 85.0, V, 57) }),
+        ];
+    }
     const A20 = 'kolodny2020';
     const pct = { unit: '%', decimals: 1, dir: 'lower' };
     const ms  = { unit: 'ms', decimals: 0, dir: 'lower' };
     const rate = (c) => (c.nogo ? c.commissionRate * 100 : null);
 
+    // Section 3.1 of Kolodny et al. (2020): adults with ADHD only, so these bars have no Control track.
     return [
-        entry('Commission errors (rare No-Go)',      rate(s.rare),      { ...pct, control: meanOnly(4, C17, 20),   adhd: norm(7.6, 5.7, A20, 37) }),
-        entry('Commission errors (prevalent No-Go)', rate(s.prevalent), { ...pct, control: meanOnly(0.4, C17, 20), adhd: norm(1.0, 1.2, A20, 37) }),
-        entry('Mean Go RT (rare No-Go)',      s.rare.meanRT,      { ...ms, control: meanOnly(493, C17, 20), adhd: norm(524, 77, A20, 37) }),
-        entry('Mean Go RT (prevalent No-Go)', s.prevalent.meanRT, { ...ms, control: meanOnly(539, C17, 20), adhd: norm(586, 79, A20, 37) }),
-        entry('RT variability (rare No-Go)',      s.rare.sdRT,      { ...ms, control: meanOnly(62, C17, 20), adhd: norm(82.3, 34.2, A20, 37) }),
-        entry('RT variability (prevalent No-Go)', s.prevalent.sdRT, { ...ms, control: meanOnly(56, C17, 20), adhd: norm(81.9, 34.3, A20, 37) }),
+        entry('Commission errors (rare No-Go)',      rate(s.rare),      { ...pct, adhd: norm(7.6, 5.7, A20, 37) }),
+        entry('Commission errors (prevalent No-Go)', rate(s.prevalent), { ...pct, adhd: norm(1.0, 1.2, A20, 37) }),
+        entry('Mean Go RT (rare No-Go)',      s.rare.meanRT,      { ...ms, adhd: norm(524, 77, A20, 37) }),
+        entry('Mean Go RT (prevalent No-Go)', s.prevalent.meanRT, { ...ms, adhd: norm(586, 79, A20, 37) }),
+        entry('RT variability (rare No-Go)',      s.rare.sdRT,      { ...ms, adhd: norm(82.3, 34.2, A20, 37) }),
+        entry('RT variability (prevalent No-Go)', s.prevalent.sdRT, { ...ms, adhd: norm(81.9, 34.3, A20, 37) }),
     ];
 }
 
@@ -143,36 +167,78 @@ function taskSwitchingEntries(results) {
     const acc = { unit: '%', decimals: 1, dir: 'higher', min0: false };
     const pct = (v) => (finite(v) ? v * 100 : null);
     return [
-        // 3.6 % errors on congruent and 9.6 % on incongruent trials (mostly-congruent list).
+        // Table 2 of Bugg Braver(2016)
         entry('Congruent accuracy',   pct(s.accuracyCong),   { ...acc, control: meanOnly(96.4, B) }),
-        entry('Incongruent accuracy', pct(s.accuracyIncong), { ...acc, control: meanOnly(90.4, B) }),
+        entry('Incongruent accuracy', pct(s.accuracyIncong), { ...acc, control: meanOnly(89.3, B) }),
         entry('Task rule congruency effect', s.trce,       { ...ms, control: meanOnly(64, B) }),
         entry('Switch cost',                 s.switchCost, { ...ms, control: meanOnly(43, B) }),
     ];
 }
 
+// Yan & Huang-Pollock (2023), Table 1
+const NBACK_CHILD = {
+    1: { control: [2.74, 0.92], adhd: [2.37, 1.02] },
+    2: { control: [1.40, 0.47], adhd: [1.00, 0.61] },
+    3: { control: [0.93, 0.45], adhd: [0.55, 0.56] },
+};
+// Fishburn et al. (2014)
+const NBACK_ADULT_RT = { 1: 559, 2: 665, 3: 800 };
+
+function nBackEntries(results, config, age = null) {
+    if (!results.length) return [];
+    const n = Math.min(3, Math.max(1, Number(config?.n) || 1));
+    const hits = results.filter((r) => r.hit);
+    if (ageBandOf(age) === 'child') {
+        const dp = computeDPrime({
+            hits: hits.length,
+            misses: results.filter((r) => r.miss).length,
+            falseAlarms: results.filter((r) => r.falseAlarm).length,
+            correctRejections: results.filter((r) => !r.isTarget && !r.falseAlarm).length,
+        });
+        const ref = NBACK_CHILD[n];
+        return [entry('d′ (sensitivity)', dp, {
+            unit: '', decimals: 2, dir: 'higher', min0: false,
+            control: norm(ref.control[0], ref.control[1], 'yan2023', 32),
+            adhd:    norm(ref.adhd[0],    ref.adhd[1],    'yan2023', 46),
+        })];
+    }
+    const rts = hits.map((r) => r.reactionTime).filter((v) => finite(v) && v > 0);
+    const meanRT = rts.length ? rts.reduce((a, b) => a + b, 0) / rts.length : null;
+    return [entry('Mean RT (hits)', meanRT, {
+        unit: 'ms', decimals: 0, dir: 'lower', control: meanOnly(NBACK_ADULT_RT[n], 'fishburn2014', 11),
+    })];
+}
+
+function trailEntries(results, config) {
+    const time = results?.[0]?.totalTime;
+    if (!finite(time)) return [];
+    // Zhao et al. (2026), Study 1, Table 2 (English healthy adults, N = 194)
+    const ref = config?.variant === 'B' ? norm(29.01, 11.54, 'zhao2026', 194)
+        : config?.variant === 'A' ? norm(20.28, 9.24, 'zhao2026', 194) : null;
+    if (!ref) return [];
+    return [entry('Completion time', time / 1000, { unit: ' s', decimals: 1, dir: 'lower', control: ref })];
+    }
+
 const BUILDERS = {
     'stroop':         (t) => stroopEntries(t.results ?? []),
-    'go-no-go':       (t) => goNoGoEntries(t.results ?? []),
+    'go-no-go':       (t, age) => goNoGoEntries(t.results ?? [], age),
+    'n-back':         (t, age) => nBackEntries(t.results ?? [], t.config, age),
+    'trail-making':   (t) => trailEntries(t.results ?? [], t.config),
     'digit-span':     (t) => digitSpanEntries(t.results ?? [], t.config),
     'bcst':           (t) => bcstEntries(t.results ?? []),
     'task-switching': (t) => taskSwitchingEntries(t.results ?? []),
 };
 
-export function buildMetricReferences(test) {
+export function buildMetricReferences(test, participant = null) {
     const build = BUILDERS[test?.testId];
     const out = new Map();
     if (!build) return out;
-    for (const spec of build(test)) {
+    for (const spec of build(test, participant?.age ?? null)) {
         if (spec) out.set(spec.label, spec);
     }
     return out;
 }
 
-/**
- * Compares a value with the Control group. z > 0 means "worse than the Control mean".
- * Returns UNRATED when the Control group has no mean or no SD.
- */
 export function classifyAgainstControl(value, control, dir) {
     if (!finite(value) || !control || !finite(control.mean) || !finite(control.sd) || control.sd <= 0) {
         return STATUS.UNRATED;
@@ -199,9 +265,6 @@ function niceStep(rough) {
     return nice * pow;
 }
 
-/**
- * Axis range and tick positions that contain the individual value, both group means and their +/- SD.
- */
 export function computeAxis(spec) {
     const pts = [spec.value];
     for (const g of [spec.control, spec.adhd]) {

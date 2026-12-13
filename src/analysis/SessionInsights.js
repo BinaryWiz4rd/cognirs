@@ -4,10 +4,9 @@
  * and, when real fNIRS samples exist, a brief hemodynamic interpretation.
  * In simulation mode no samples are recorded, so no hemodynamic analysis is produced.
  *
- * IMPORTANT: the thresholds below are fixed rule-of-thumb ranges for the
- * simplified tasks used in COGNIRS. They are NOT clinical norms and carry no
- * age / sex adjustment. The output is descriptive, never diagnostic.
- * CPT-AX is reported as raw metrics only and is not graded.
+ * IMPORTANT: the cut-offs come from src/analysis/Cutoffs.js (published healthy-control values, with a
+ * child set for participants aged 12 or younger). They are for the simplified tasks used in COGNIRS,
+ * are NOT clinical norms and carry no sex adjustment. The output is descriptive, never diagnostic.
  */
 
 import { computeDPrime }            from '../tasks/taskRegistry.js';
@@ -18,6 +17,7 @@ import { summarizeGoNoGo }          from '../tasks/GoNoGoTask.js';
 import { summarizeStroop }          from '../tasks/StroopTask.js';
 import { analyzeHemodynamics, RESPONSE_EFFECT_SIZE } from './HemodynamicAnalysis.js';
 import { switchingIndices } from './TrailMakingMetrics.js';
+import { getCutoff }        from './Cutoffs.js';
 
 export const LEVEL = { STRONG: 'strong', TYPICAL: 'typical', WEAK: 'weak' };
 
@@ -33,19 +33,20 @@ const TIPS = {
 
 const KEEP = 'Good result! Keep it up.';
 
-function grade(value, { strong, weak, higherIsBetter = true }) {
-    if (value === null || value === undefined || !Number.isFinite(value)) return null;
+function grade(value, spec) {
+    if (!spec || value === null || value === undefined || !Number.isFinite(value)) return null;
+    const { strong, weak = null, higherIsBetter = true } = spec;
+    const hasWeak = Number.isFinite(weak);
     if (higherIsBetter) {
         if (value >= strong) return LEVEL.STRONG;
-        if (value < weak)    return LEVEL.WEAK;
+        if (hasWeak && value < weak) return LEVEL.WEAK;
     } else {
         if (value <= strong) return LEVEL.STRONG;
-        if (value > weak)    return LEVEL.WEAK;
+        if (hasWeak && value > weak) return LEVEL.WEAK;
     }
     return LEVEL.TYPICAL;
 }
 
-/** worst of several grades; strong only if all are strong. */
 function combine(levels) {
     const valid = levels.filter(Boolean);
     if (!valid.length) return null;
@@ -69,8 +70,8 @@ function indicatorStroop(t) {
     const acc = s.accuracy * 100;
     const interference = s.interferenceRT;
     const level = combine([
-        grade(acc, { strong: 95, weak: 85 }),
-        grade(interference, { strong: 70, weak: 190, higherIsBetter: false }),
+        grade(acc, getCutoff('stroop.accuracy')),
+        grade(interference, getCutoff('stroop.interferenceRT')),
     ]);
     return {
         id: 'stroop', area: 'Selective attention & interference control', domain: 'Attention & Inhibitory Control',
@@ -80,21 +81,17 @@ function indicatorStroop(t) {
     };
 }
 
-function indicatorGoNoGo(t) {
+function indicatorGoNoGo(t, age) {
     const s = summarizeGoNoGo(t.results ?? []);
-    // Main index: commission rate in the rare-No-go condition, where inhibition is demanding
-    // (Kolodny et al., 2020). Older sessions without a condition fall back to all No-Go trials.
+    // (Kolodny et al., 2020)
     const source = s.rare.nogo ? s.rare : s.all;
     if (!source.nogo) return null;
     const commission = pctOf(source.commissions, source.nogo);
     const omission = pctOf(s.all.omissions, s.all.go);
-    // Commission: strong <= 4% (neurotypical rare-No-go rate in the article), weak > 20%
-    // (about 2 SD above the article's ADHD mean of 7.6 +/- 5.7%). With 9 rare No-Go trials one
-    // error (11%) is still typical.
-    const level = combine([
-        grade(commission, { strong: 4, weak: 20, higherIsBetter: false }),
-        grade(omission, { strong: 5, weak: 15, higherIsBetter: false }),
-    ]);
+    // Only graded for children (Vaurio et al., 2009). No paper gives
+    // healthy-adult commission rates (Kolodny et al., 2020 tested adults with ADHD only), so adults are not graded;
+    // omissions have no published healthy reference and are only reported.
+    const level = grade(commission, getCutoff('gonogo.commission', { age }));
     return {
         id: 'go-no-go', area: 'Response inhibition', domain: 'Attention & Inhibitory Control',
         testIds: ['go-no-go'], level,
@@ -103,7 +100,7 @@ function indicatorGoNoGo(t) {
     };
 }
 
-function indicatorNBack(tests) {
+function indicatorNBack(tests, age) {
     const nb = tests
         .filter((t) => t.testId === 'n-back')
         .map((t) => ({ n: t.config?.n ?? 2, results: t.results ?? [] }))
@@ -117,7 +114,7 @@ function indicatorNBack(tests) {
     const crs = top.results.filter((x) => !x.isTarget && !x.falseAlarm).length;
     const dp = computeDPrime({ hits, misses, falseAlarms: fas, correctRejections: crs });
     if (dp === null) return null;
-    const thresholds = top.n >= 2 ? { strong: 2.0, weak: 1.0 } : { strong: 3.0, weak: 2.0 };
+    const thresholds = getCutoff('nback.dprime', { age, n: top.n });   // null for adults: no published healthy d'
     return {
         id: 'n-back', area: 'Working memory updating (n-back)', domain: 'Working Memory',
         testIds: tests.filter((t) => t.testId === 'n-back').map((t) => `nback-${t.config?.n ?? 2}`),
@@ -133,14 +130,13 @@ function indicatorDigitSpan(tests, variant) {
     const { ms, ml } = summarizeDigitSpan(t.results);
     if (ms === null) return null;
     const forward = variant === 'forward';
-    // mean span against the community norms (taken fromWoods et al., 2011, Exp. 2):
-    // forward 6.52 +- 1.00 (5th percentile 5.08); backward 4.91 ± 1.06 (about 3.25)
+    // mean span against the community norms of Woods et al. (2011), Exp. 2
     return {
         id: `digit-${variant}`,
         area: forward ? 'Verbal short-term memory (digit span forward)' : 'Verbal working memory (digit span backward)',
         domain: 'Working Memory',
         testIds: [forward ? 'digit-fwd' : 'digit-bwd'],
-        level: grade(ms, forward ? { strong: 7.0, weak: 5.1 } : { strong: 5.4, weak: 3.3 }),
+        level: grade(ms, getCutoff(forward ? 'digit.forward' : 'digit.backward')),
         detail: `mean span ${ms.toFixed(2)} (max length ${ml})`,
         tip: forward ? TIPS.digitForward : TIPS.digitBackward,
     };
@@ -166,11 +162,8 @@ function indicatorTrail(tests) {
         out.push({
             id: 'tmt-flex', area: 'Cognitive flexibility (Trail Making B vs A)', domain: 'Executive Function',
             testIds: ['tmt-a', 'tmt-b'],
-            level: combine([
-                grade(ratio, { strong: 2.2, weak: 3.5, higherIsBetter: false }),
-                grade(errs, { strong: 1, weak: 3, higherIsBetter: false }),
-            ]),
-            detail: `B/A time ratio ${ratio.toFixed(1)}, ${errs} error${errs === 1 ? '' : 's'}`
+            level: grade(ratio, getCutoff('tmt.ratio')),
+            detail: `B/A time ratio ${ratio.toFixed(2)}, ${errs} error${errs === 1 ? '' : 's'}`
                 + (sw?.ratioMotorCorrected ? `, motor-corrected ratio ${sw.ratioMotorCorrected.toFixed(1)}` : '')
                 + (Number.isFinite(b.cv) ? `, RT CV ${b.cv.toFixed(2)}` : ''),
             tip: TIPS.flexibility,
@@ -180,7 +173,7 @@ function indicatorTrail(tests) {
         out.push({
             id: 'tmt-speed', area: 'Visuomotor processing speed (Trail Making)', domain: 'Executive Function',
             testIds: [a ? 'tmt-a' : 'tmt-b'],
-            level: grade(only.errors, { strong: 1, weak: 3, higherIsBetter: false }),
+            level: grade(only.time, getCutoff(a ? 'tmt.timeA' : 'tmt.timeB')),
             detail: `${only.time.toFixed(1)} s, ${only.errors} error${only.errors === 1 ? '' : 's'}`,
             tip: TIPS.speed,
         });
@@ -189,9 +182,7 @@ function indicatorTrail(tests) {
 }
 
 /**
- * Reference points: first-64-trial means of the museum sample in Fox et al. (2013), PLoS ONE 8(5): e63885,
- * Table 1 (total errors 30.8 %, perseverative errors 12.9 % SD 8.7). "Strong" is at the sample mean,
- * "needs work" about one SD above it. Not clinical norms.
+ * Reference points: first-64-trial values of the museum sample in Fox et al. (2013), PLoS ONE 8(5): e63885, Table 1
  */
 function indicatorBcst(t) {
     const r = t.results ?? [];
@@ -203,8 +194,8 @@ function indicatorBcst(t) {
         id: 'bcst', area: 'Set-shifting & perseveration (Berg Card Sorting)', domain: 'Executive Function',
         testIds: ['bcst'],
         level: combine([
-            grade(persPct, { strong: 13, weak: 22, higherIsBetter: false }),
-            grade(errPct,  { strong: 31, weak: 46, higherIsBetter: false }),
+            grade(persPct, getCutoff('bcst.perseverative')),
+            grade(errPct,  getCutoff('bcst.total')),
         ]),
         detail: `perseverative errors ${fmtPct(persPct)}, total errors ${fmtPct(errPct)}, ${s.categoriesCompleted} categor${s.categoriesCompleted === 1 ? 'y' : 'ies'} completed`,
         tip: TIPS.flexibility,
@@ -213,9 +204,6 @@ function indicatorBcst(t) {
 
 /**
  * Reference points: Bugg & Braver (2016), Psychological Research 80(5), Experiment 1 (mostly congruent list):
- * task rule congruency effect ~64 ms, switch cost ~43 ms, error rate ~3.6 % congruent vs ~9.6 % incongruent.
- * "Strong" is at about the article mean; "needs work" is roughly double the TRCE or a clearly larger switch cost.
- * Not clinical norms.
  */
 function indicatorTaskSwitching(t) {
     const r = t.results ?? [];
@@ -230,9 +218,9 @@ function indicatorTaskSwitching(t) {
         id: 'task-switching', area: 'Task switching & rule interference (Cued Task Switching)', domain: 'Executive Function',
         testIds: ['task-switching'],
         level: combine([
-            grade(acc,           { strong: 92,  weak: 80 }),
-            grade(s.trce,        { strong: 65,  weak: 150, higherIsBetter: false }),
-            grade(s.switchCost,  { strong: 45,  weak: 120, higherIsBetter: false }),
+            grade(acc,           getCutoff('ts.accuracy')),
+            grade(s.trce,        getCutoff('ts.trce')),
+            grade(s.switchCost,  getCutoff('ts.switchCost')),
         ]),
         detail: parts.join(', '),
         tip: TIPS.flexibility,
@@ -251,12 +239,12 @@ const SHORT_NAMES = {
     'task-switching': 'Task switching',
 };
 
-export function buildIndicators(tests = []) {
+export function buildIndicators(tests = [], age = null) {
     const byId = (id) => tests.find((t) => t.testId === id);
     return [
         byId('stroop') ? indicatorStroop(byId('stroop')) : null,
-        byId('go-no-go') ? indicatorGoNoGo(byId('go-no-go')) : null,
-        indicatorNBack(tests),
+        byId('go-no-go') ? indicatorGoNoGo(byId('go-no-go'), age) : null,
+        indicatorNBack(tests, age),
         indicatorDigitSpan(tests, 'forward'),
         indicatorDigitSpan(tests, 'backward'),
         indicatorTrail(tests),
@@ -299,7 +287,7 @@ const REASON_TEXT = {
 
 export function buildSessionInsights(session) {
     const tests = session?.tests ?? [];
-    const indicators = buildIndicators(tests);
+    const indicators = buildIndicators(tests, session?.participant?.age ?? null);
     const strong = indicators.filter((i) => i.level === LEVEL.STRONG);
     const weak = indicators.filter((i) => i.level === LEVEL.WEAK);
     const typical = indicators.filter((i) => i.level === LEVEL.TYPICAL);
@@ -314,7 +302,6 @@ export function buildSessionInsights(session) {
         summary = `${strong.length} good, ${typical.length} average, ${weak.length} to work on (${indicators.length} areas). ${focus}`;
     }
 
-    // skipping hemodynamic analysis when the session was simulated
     let hemodynamics;
     if (session?.fnirs?.source?.simulated) {
         hemodynamics = { available: false, simulated: true, message: SIMULATED_TEXT };

@@ -35,13 +35,6 @@
  *     Details of the stimuli, No-Go classes, timing, trial sequence
  *     and scoring.
  *
- * [3] Kolodny, T., Mevorach, C., & Shalev, L. (2017). Isolating response
- *     inhibition in the brain: Parietal vs. frontal contribution. Cortex,
- *     88, 173-185. doi:10.1016/j.cortex.2016.12.012
- *
- *     It was referenced in [1], and it is a original description of the
- *     rare/prevalent No-Go design.
- *
  * ---------------------------------------------------------------------------
  * PARAMETERS AND SCORING
  * ---------------------------------------------------------------------------

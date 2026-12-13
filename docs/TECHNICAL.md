@@ -214,63 +214,66 @@ flowchart LR
   C --> O["Results page summary"]
 ```
 
-The cut-offs are **fixed rules of thumb for these simplified tasks**. They are not clinical norms and are not adjusted for age or sex. The output describes performance and never gives a diagnosis. The `ResultsPage` states this to the user.
+All cut-offs live in one file, `src/analysis/Cutoffs.js`, together with their source. One rule is used everywhere, and it is the same rule that the reference bars on the Results page use:
+
+- **strong:** at or better than the published healthy-control mean;
+- **weak:** more than 2 SD worse than that mean (the "outside" band of the reference bar), or the published lower-tail threshold where the paper gives one (digit span: 5th percentile for forward, 3.8th percentile for backward);
+- **typical:** everything in between.
+
+If no healthy reference is published for a group, that area is **not graded** (adult Go/No-Go, adult n-back). If a paper prints only the mean and no spread, there is no weak value and the metric can only be strong or typical. Participants aged 12 or younger get child cut-offs where a child sample exists (Go/No-Go, n-back); all others get adult values. The cut-offs are **fixed rules of thumb for these simplified tasks**. They are not clinical norms and are not adjusted for sex.
 
 ### 6.3 Cut-offs and their sources
 
-This table lists every graded value, the literature value it can be compared with, and the paper it comes from. "Derived" means that the value was computed from numbers printed in the paper, not copied. Verdicts:
+#### Cut-offs used by the code
 
-- **Supported:** the cut-off matches a published value of the same kind of task.
-- **Partly:** plausible, but the source differs (other task version, derived value, one group only).
-- **No source:** no value in the checked literature supports it. It is my engineering choice.
+"Basis": **printed** = mean and SD are printed in the paper; **derived** = computed from printed numbers (method below the table); **mean** = only the healthy mean is printed, so there is no weak value. Values that no article supports were removed (see note 2).
 
-#### Stroop, N-Back and Trail Making
-
-| Task | Metric | Strong | Weak | Literature value | Reference | Verdict |
+| Task | Metric | Strong | Weak | Healthy value in the literature | Reference | Basis |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Stroop | Accuracy (all trials) | $\ge$ 95% | < 85% | Healthy 96.4%, ADHD 93.7% (derived: mean of the three condition error rates). Children: 96.4% healthy, 93.3% ADHD | King et al. (2007), Table 2; Yasumura et al. (2014), Table 2 | Strong: **Supported** (lies between the groups). Weak: **No source** |
-| Stroop | RT interference (incongruent - neutral) | $\le$ 70 ms | > 190 ms | Healthy 69 ms (841 - 772), ADHD 119 ms (999 - 880) | King et al. (2007), Table 2 (same 4-colour manual paradigm) | Strong: **Supported**. Weak: **No source** (ADHD mean is 119 ms) |
-| N-Back | $d'$ at n $\ge$ 2 (highest n done) | $\ge$ 2.0 | < 1.0 | Adults: no paper reports $d'$; derived from mean errors at 2-back: healthy $\approx$ 2.8, ADHD $\approx$ 2.5; accuracy 98.3% (2-back), 94.6% (3-back). Children 8-12 y (99 trials per level): healthy $d'$ 1.40 (2-back), 0.93 (3-back); ADHD 1.00 (2-back), 0.55 (3-back). Teens/children: 2-back corrected hit rate 55.7% healthy, 51.6% ADHD | Ehlis et al. (2008), Table 1; Fishburn et al. (2014); Nihms-1930739 (COG-ED study), Table 1; Breitling-Ziegler et al. (2020), Tables 2-3 | Strong: **Partly** (fits adults, but children's healthy means are 0.9-1.4, so almost no child can be in the category "strong"). Weak: **Partly** (equals the ADHD child mean at 2-back, 1.00; no adult source) |
-| N-Back | $d'$ at 1-back | $\ge$ 3.0 | < 2.0 | Adults derived: healthy $\approx$ 3.4, ADHD $\approx$ 3.2; accuracy 98.7%. Children 8-12 y: healthy 2.74 (SD 0.92), ADHD 2.37 (SD 1.02) | Ehlis et al. (2008), Table 1; Fishburn et al. (2014); Nihms-1930739, Table 1 | Strong: **Supported for adults**, not for children (child mean is below 3.0). Weak: **No source** for adults; children's ADHD mean (2.37) lies above it |
-| Trail Making | B/A time ratio | $\le$ 2.2 | > 3.5 | Digital, equal path length in A and B (PEBL), young adults: mean 1.28, SEM 0.02, N = 180, range 0.62-2.10 (SD $\approx$ 0.27, derived). Digital tap, 25 nodes: about 1.5 (reported as 147.65% and 156.64%). Paper-and-pencil: adults 2.13 healthy / 1.96 ADHD (derived); youth 2.58 healthy / 2.86 ADHD (derived) | Piper et al. (2015), Table 1; Zhao et al. (2026), Table 2; Kalka & Pawłowska (2013), Fig. 4; Oades & Christiansen (2008), Table 2 | Strong: **Not supported for a digital task** (fits paper versions only; no healthy digital value above 2.10). Weak: **No source** |
-| Trail Making | Uncorrected errors, A + B | $\le$ 1 | > 3 | Errors per person: healthy 0.65, ADHD 1.05 (A + B, derived). Healthy elderly: 0 in A, 0.31 in B (derived) | Oades & Christiansen (2008), Table 2; Hagen et al. (2014), Results | Strong: **Partly** (equals the ADHD mean). Weak: **No source** |
+| Stroop | Accuracy (all trials) | $\ge$ 96.4% | < 85.1% | 96.4% (mean of the three condition error rates; SD 5.6 pp) | King et al. (2007), Table 2 | derived |
+| Stroop | RT interference (incongruent - neutral) | $\le$ 69 ms | > 216 ms | 69 ms (841 - 772); SD 73 ms | King et al. (2007), Table 2 and interaction F test | derived |
+| Go / No-Go, age $\le$ 12 (adults: not graded) | Rare No-Go commission rate | $\le$ 29% | > 67% | 29% $\pm$ 19 (healthy, 3:1 Go to No-Go, 8-13 y); ADHD 38% $\pm$ 20 | Vaurio et al. (2009), Table 2 | printed |
+| Trail Making | B/A time ratio | $\le$ 1.48 | > 2.19 | 1.48 $\pm$ 0.35 (147.65% $\pm$ 35.30%) | Zhao et al. (2026), Table 2 | printed |
+| Trail Making | Completion time, single part (A / B) | $\le$ 20.28 / 29.01 s | > 38.76 / 52.09 s | A 20.28 $\pm$ 9.24 s, B 29.01 $\pm$ 11.54 s | Zhao et al. (2026), Table 2 | printed |
+| N-Back, age $\le$ 12 | $d'$ at 1 / 2 / 3-back | $\ge$ 2.74 / 1.40 / 0.93 | < 0.90 / 0.46 / 0.03 | healthy 2.74 $\pm$ 0.92, 1.40 $\pm$ 0.47, 0.93 $\pm$ 0.45 (8-12 y, 99 trials per level); ADHD 2.37, 1.00, 0.55 | Yan & Huang-Pollock (2023), Table 1 | printed |
+| Digit Span forward | Mean span | $\ge$ 6.52 | < 5.08 | 6.52 $\pm$ 1.00; 5th percentile 5.08 | Woods et al. (2011), Exp. 2 | printed |
+| Digit Span backward | Mean span | $\ge$ 4.91 | < 3.25 | 4.91 $\pm$ 1.06; 3.8th percentile 3.25 | Woods et al. (2011), Exp. 2 | printed |
+| BCST-64 | Perseverative errors | $\le$ 12.9% | > 30.3% | 12.9% $\pm$ 8.7 (first 64 trials) | Fox et al. (2013), Table 1 | printed |
+| BCST-64 | Total errors | $\le$ 30.8% | > 60.4% | 30.8% $\pm$ 14.8 | Fox et al. (2013), Table 1 | printed |
+| Task switching | Accuracy (75% congruent) | $\ge$ 94.6% | < 84.1% | errors repeat / switch: congruent 3.6 / 3.7%, incongruent 9.6 / 11.8%; SD 5.2 pp | Bugg & Braver (2016), Table 2 | derived |
+| Task switching | Task-rule congruency effect | $\le$ 64 ms | none | 64 ms (mostly congruent list) | Bugg & Braver (2016), Exp. 1 | mean |
+| Task switching | Switch cost | $\le$ 43 ms | none | 43 ms (904 - 861 ms) | Bugg & Braver (2016), Exp. 1 | mean |
+| CPT-AX | all metrics | - | - | reported, not graded (see note 5) | Park & Waldman (2014); Levy et al. (2018) | - |
 
 How the derived values were computed:
 
-- **N-Back $d'$** uses the app's own formula on the mean error counts of Ehlis et al. (2008): 12 targets, 33 non-targets (3 blocks of 15 letters, minus the 12 targets). Mean errors are not the same as mean $d'$, so these are estimates only.
-- **Error equivalents of the cut-offs** at 30 trials (12 targets, 18 non-targets): $d' = 2.0$ is about 2 misses + 2 false alarms (87% correct). $d' = 1.0$ is about 4 misses + 4 false alarms (73% correct). $d' = 3.0$ allows at most 1 error.
-- **TMT ratios** are $B/A$ of the group mean times: Kalka 53.62/25.16 and 78.62/40.15; Oades 107.4/41.6 and 150.1/52.4.
-
-Notes on what the comparison shows:
-
-1. **Stroop** has the best support, because the app copies the King et al. (2007) paradigm. Other Stroop papers use different tasks and give very different interference values (Moser et al., 2009: 259 ms healthy and 391 ms ADHD in a colour-word matching task; Assef et al., 2007: 537 ms and 785 ms in a spoken computerised task). These cannot be used as cut-offs for the 4-button version.
-2. **N-Back** cut-offs are not tied to one paper. The same cut-offs are used for 2-back and 3-back, but accuracy drops from 98.3% to 94.6% and RT rises from 665 ms to 800 ms between these loads (Fishburn et al., 2014), and in children $d'$ falls from 1.40 to 0.93 (healthy) and from 1.00 to 0.55 (ADHD), so each load needs its own values. The size of $d'$ also depends on how it is calculated: a Chinese child sample (6-12 y) reports $d'$ of 5.94 (1-back), 3.17 (2-back) and 1.72 (3-back) in healthy children (jcsm_10060, Table 4), while the American sample above gets 2.74, 1.40 and 0.93 with a different task length. The app's log-linear correction caps $d'$ at 3.71, so published values can only be compared if the same formula is used (Haatveit et al., 2010 is the method reference cited there).
-3. **Trail Making** B/A ratios depend on the version. Paper versions give 2.0-2.9, digital versions 1.3-1.6. The PEBL version (equal path length, like here) has a mean of 1.28 and a maximum of 2.10 in 180 healthy young adults. With the current cut-offs a healthy adult on the digital task is almost always "strong" on the ratio, so the grade is mostly decided by errors. A literature-based alternative would be "strong" up to about 1.3 (the PEBL mean) and "weak" above about 1.8 (mean + 2 SD). In adults with ADHD the ratio did not differ from controls (Kalka & Pawłowska, 2013), while the B-A difference did in youth (Oades & Christiansen, 2008).
-4. In King et al. (2007) the ADHD vs. control difference in RT interference is significant, but Moser et al. (2009) and Yasumura et al. (2014) found no significant behavioural interference difference in children. A single person's grade should therefore not be read as a group label.
-
-#### Go / No-Go, Digit Span, BCST and Task Switching
-
-| Task | Metric | Strong | Weak | Literature value | Reference | Verdict |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Go / No-Go | Rare No-Go commission rate | $\le$ 4% | > 20% | Adult values (healthy about 4%, ADHD 7.6 $\pm$ 5.7%) are quoted from Kolodny et al. (2020), **which is not in the supplied set**. Children are far higher: 29% healthy and 38% ADHD at 75% Go (8-14 y); 32-53% at 80% Go (community, 9-10 y, derived from mean errors / 32 No-Go trials) | Vaurio et al. (2009), Table 2; Bezdjian et al. (2009), Table 3 | Adults: **Not verified** (source missing). Children: **Not supported** |
-| Go / No-Go | Omission rate | $\le$ 5% | > 15% | 5.7-8.3% of Go trials missed (derived: 7.3-10.7 errors of 128 Go trials) | Bezdjian et al. (2009), Table 3 | **Partly** (typical band fits, children only) |
-| Digit Span forward | Mean span (MS) | $\ge$ 7.0 | < 5.1 | 6.52 $\pm$ 1.00; 5% of people at or below 5.08; young adults 7.41 | Woods et al. (2011), Exp. 2 and Exp. 1 | Weak: **Supported** (adults). Strong: **Partly** (about mean + 0.5 SD, a design choice) |
-| Digit Span backward | Mean span (MS) | $\ge$ 5.4 | < 3.3 | 4.91 $\pm$ 1.06; 3.8% below 3.25; young adults 6.00 | Woods et al. (2011), Exp. 2 and Exp. 1 | Weak: **Supported**. Strong: **Partly** (about mean + 0.5 SD) |
-| BCST-64 | Perseverative errors | $\le$ 13% | > 22% | 12.9% (SD 8.7) in the first 64 trials; young adults 12.9% (SEM 0.5, N = 174); a third BCST-64 sample of young adults (mean age 23): 12.5% healthy (7.99 of 64, SD 10.43) and 13.5% ADHD (8.64 of 64, SD 5.87), derived | Fox et al. (2013), Table 1; Piper et al. (2015), Table 1; Karakaya et al. (2026), Section 3.3 | **Supported** (strong = mean, weak = mean + 1 SD = 21.6%) |
-| BCST-64 | Total errors | $\le$ 31% | > 46% | 30.8% (SD 14.8) in the first 64 trials. Children with ADHD (7-12 y, WCST, 37,215 trials): 60.3% correct, so about 39.7% errors (derived) | Fox et al. (2013), Table 1; Frontiers in Psychiatry 2026 WCST study (fpsyt-17-1874399), Section 3.2 | **Supported** (strong = mean, weak = mean + 1 SD = 45.6%) |
-| Task switching | Accuracy | $\ge$ 92% | < 80% | 3.6% errors on congruent and 9.6-11.8% on incongruent trials (mostly congruent list), so about 94.6% correct with 75% congruent trials (derived) | Bugg & Braver (2016), Table 2 | Strong: **Partly** (lenient). Weak: **No source** |
-| Task switching | TRCE | $\le$ 65 ms | > 150 ms | 64 ms in the mostly congruent list (33 ms over both lists) | Bugg & Braver (2016), Exp. 1 | Strong: **Supported**. Weak: **No source** |
-| Task switching | Switch cost | $\le$ 45 ms | > 120 ms | 43 ms (904 - 861 ms) | Bugg & Braver (2016), Exp. 1 | Strong: **Supported**. Weak: **No source** |
-| CPT-AX | all metrics | - | - | reported, not graded. Timing matches Park & Waldman (2014): 200 ms letters, 1500 ms ISI, 4 blocks. Children (mean age 7.9 y): RT coefficient of variation rises with ADHD severity, 0.26, 0.29, 0.30 (low, medium, high). "Respond to everything except X" CPT in children 6-12 y: omissions 11.6 healthy vs 30.6 and 50.1 in ADHD without / with insomnia symptoms; correct RT 392 vs 450 and 519 ms. AX-CPT in children 7-14 y: ADHD accuracy lower than controls (Cohen's d about -0.9) | Park & Waldman (2014); Levy et al. (2018), Table 2; jcsm_10060, Table 4; Control profiles of children with ADHD (10.1177/10870547261430076), Abstract | - |
+- **Stroop accuracy:** the three condition error rates of King et al. (2007) are 3.6%, 2.3% and 5.0%, so accuracy is 96.4%. Their SDs are SEM $\times \sqrt{22}$ = 6.1, 3.3 and 7.5 pp; the mean of these (5.6 pp) is used, which slightly overstates the SD of the combined score. Weak = 96.4 - 2 $\times$ 5.6.
+- **Stroop interference SD:** in King et al. (2007) the group $\times$ trial-type interaction is $F(1, 42) = 5.1$ for a group difference of 50 ms (119 - 69). For two groups of 22 this gives $SD = 50 / (\sqrt{5.1} \cdot \sqrt{2/22}) \approx 73$ ms, so weak = 69 + 2 $\times$ 73.
+- **Task switching accuracy:** with 75% congruent trials and about 50% switches, healthy accuracy is $0.75 \times 96.35 + 0.25 \times 89.3 = 94.6\%$. The SD (5.2 pp) is the 75/25 mix of the cell SEs $\times \sqrt{52}$ (congruent 4.7, incongruent 6.9 pp).
+- **Trail Making:** OCTAL reports the ratio as a percentage; $147.65 / 100 = 1.48$ and $35.30 / 100 = 0.353$.
 
 Notes:
 
-1. **Go / No-Go** cut-offs are adult values. In the supplied child samples commission errors are 30-50% in a rare No-Go design, so a child would nearly always be in the below cutoff meaning the weak category. Zhang et al. (2024) show in adults that RT rises and No-Go errors fall as the No-Go share grows, which supports grading the rare and the frequent condition separately. Zamorano et al. (2014) show that the interval between stimuli changes commission errors and the EEG response. Here I use long intervals (1.8-4 s), so fast-paced EEG norms do not transfer directly.
-2. **Digit Span** norms are from adults (community sample, Exp. 2; young adults, Exp. 1). In Turkish children aged 7-12 (WISC-R scoring) healthy forward span is 5.78 (SD 1.79) and backward 4.39 (SD 1.79), with ADHD-combined 5.49 and 3.54; a computerised forward span in children 6-12 y gives 7.29 (SD 1.77) in healthy children (Bahçivan Saydam et al., 2015, Table 3; jcsm_10060, Table 4). So the adult "strong" cut-offs (7.0 and 5.4) are rarely reached by children. Wells et al. (2018) report children with and without ADHD, but with the traditional "trials correct" score (forward 9.06, backward 6.85), which cannot be compared with mean span. They also find that backward span relates more to fluid IQ (r = 0.49) than to working memory, so it should be read as a general reasoning-related span.
-3. **BCST** reference values mix all ages (6-74 y) and agree across three independent samples (Fox, Piper, Karakaya: 12.5-13.5% perseverative errors in young adults). They are population means, so by design about half of the healthy people fall outside "strong".
-4. **Task switching** values come from undergraduate students, so older adults and children will often fall into the weak category (below cutoff) on the RT measures.
-5. **CPT design:** the app uses 20% A-X targets. The classic AX-CPT used in the child and adult studies has 70% AX trials plus AY, BX and BY trials (Frontiers in Pharmacology 2024, fphar-15-1412178), and its main indices (d'-context, A-cue bias) need those trial types. Their norms therefore do not transfer to my app's CPT.
-6. **Timing:** PEBL, the software that the BCST and several other tasks are based on, reports 1 ms event scheduling and about 5 ms keyboard precision (Mueller & Piper, 2014). The browser timing used here has not been benchmarked against this.
+1. **Trail Making:** paper-and-pencil ratios are 2.0-2.9 (Kalka & Pawłowska, 2013; Oades & Christiansen, 2008), digital versions 1.3-1.5 (Piper et al., 2015: 1.28, maximum 2.10, N = 180; Zhao et al., 2026: 1.48). Only the digital 25-node values of Zhao et al. (2026) are used, because they match the app and print mean and SD.
+2. **Children:** all child samples are well below the adult values (n-back $d'$, Go/No-Go commission errors). For digit span, Turkish children aged 7-12 reach 5.78 forward and 4.39 backward on a different scale (WISC-R scoring), so no child cut-off was created for it. For the BCST, children with ADHD make about 40% errors (Frontiers in Psychiatry 2026, fpsyt-17-1874399), which is typical under the adult cut-offs. Children aged 12 or younger still use the adult cut-offs for Stroop, digit span, BCST, Trail Making and task switching because no comparable child values were found.
+3. **BCST:** the healthy perseverative-error rate agrees across three samples (Fox 12.9%; Piper 12.9%; Karakaya 12.5% healthy vs. 13.5% ADHD, all young adults), so 12.9% is a stable reference. Task-switching values come from undergraduate students.
+4. **CPT design:** There was no cut-offs, because no reference was found.
+
+#### Reference bars on the Results page
+
+`NormativeReferences.js` draws a Control and an ADHD bar for the metrics below. Every number is taken from the paper; where a paper prints only an SEM, the SD is SEM $\times \sqrt{n}$. A group without a published value is left out. Participants aged 12 or younger get the child rows where they exist.
+
+| Task | Metrics with bars | Reference |
+| :--- | :--- | :--- |
+| Stroop | error rate and mean RT per condition, interference (RT and errors) | King et al. (2007), Table 2 |
+| Go / No-Go, adults | ADHD bar only: commission errors 7.6 / 1.0%, Go RT 524 / 586 ms, RT variability 82.3 / 81.9 ms (rare / prevalent No-Go); no Control bar | Kolodny et al. (2020), Section 3.1 |
+| Go / No-Go, age $\le$ 12 | commission errors and Go RT (rare No-Go only) | Vaurio et al. (2009), Table 2 |
+| N-Back, adults | mean RT of hits: 559, 665, 800 ms for 1-, 2-, 3-back (means only) | Fishburn et al. (2014) |
+| N-Back, age $\le$ 12 | $d'$ at 1-, 2-, 3-back | Yan & Huang-Pollock (2023), Table 1 |
+| Digit Span | mean span, forward 6.52 $\pm$ 1.00 and backward 4.91 $\pm$ 1.06 | Woods et al. (2011), Exp. 2 |
+| Trail Making | completion time, Part A 20.28 $\pm$ 9.24 s, Part B 29.01 $\pm$ 11.54 s | Zhao et al. (2026), Table 2 |
+| BCST-64 | total and perseverative errors | Fox et al. (2013), Table 1 |
+| Task switching | congruent accuracy 96.4%, incongruent accuracy 89.3%, TRCE 64 ms, switch cost 43 ms (means only) | Bugg & Braver (2016) |
 
 #### fNIRS interpretation
 
@@ -318,10 +321,11 @@ pytest -v    # LSL bridge
 | `attention-tasks`, `working-memory-tasks`, `go-no-go`, `task-switching`, `bcst`, `trail-making`, `trail-making-metrics` | Behaviour and scoring of each task |
 | `task-registry`, `metrics` | Metric builders, inverse normal CDF, log-linear $d'$ |
 | `trial-invariants` | Every trial recorded, contiguous indices, null RTs, key repeat |
-| `insights` | Grading levels, hemodynamic analysis, Results page text |
+| `insights`, `cutoffs` | Grading levels, cut-off table and age bands, hemodynamic analysis, Results page text |
 | `fnirs-adapters`, `fnirs-device` | Clock mapping, validation counters, cancel-safe connect, watchdog, provenance |
 | `session-flow`, `privacy`, `results-page`, `setup-ui` | Abort handling, session schema, PII redaction and expiry, clear-data action, setup form |
 | `exporter`, `exporter-csv-fnirs`, `data-utils` | CSV injection guard, empty RT, events file, simulated labelling, large recordings |
+| `reference-bars`, `instruction-references` | Reference-bar classification, axis and sources |
 | `core`, `static-checks` | EventBus, StateManager, Logger, CSP and font rules |
 
 `tests/bridge/test_lsl_bridge.py` covers XML channel mapping, framing, broadcast, the origin allow-list and slow clients.
