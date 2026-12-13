@@ -42,7 +42,7 @@ If no healthy reference is published for a group, that area is **not graded** (a
 
 ### 3.1 Cut-offs used by the code
 
-"Basis": **printed** = mean and SD are printed in the paper; **derived** = computed from printed numbers (method below the table); **mean** = only the healthy mean is printed, so there is no weak value. Values that no article supports were removed (see note 2).
+"Basis": **printed** = mean and SD are printed in the paper; **derived** = computed from printed numbers (method below the table); **mean** = only the healthy mean is printed, so there is no weak value.
 
 | Task | Metric | Strong | Weak | Healthy value in the literature | Reference | Basis |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -59,7 +59,7 @@ If no healthy reference is published for a group, that area is **not graded** (a
 | Task switching | Accuracy (75% congruent) | $\ge$ 94.6% | < 84.1% | errors repeat / switch: congruent 3.6 / 3.7%, incongruent 9.6 / 11.8%; SD 5.2 pp | Bugg & Braver (2016), Table 2 | derived |
 | Task switching | Task-rule congruency effect | $\le$ 64 ms | none | 64 ms (mostly congruent list) | Bugg & Braver (2016), Exp. 1 | mean |
 | Task switching | Switch cost | $\le$ 43 ms | none | 43 ms (904 - 861 ms) | Bugg & Braver (2016), Exp. 1 | mean |
-| CPT-AX | all metrics | - | - | reported, not graded (see note 5) | Park & Waldman (2014); Levy et al. (2018) | - |
+| CPT-AX | all metrics | - | - | reported, not graded (see note 4) | Park & Waldman (2014); Levy et al. (2018) | - |
 
 How the derived values were computed:
 
@@ -71,8 +71,8 @@ How the derived values were computed:
 Notes:
 
 1. **Trail Making:** paper-and-pencil ratios are 2.0-2.9 (Kalka & Pawłowska, 2013; Oades & Christiansen, 2008), digital versions 1.3-1.5 (Piper et al., 2015: 1.28, maximum 2.10, N = 180; Zhao et al., 2026: 1.48). Only the digital 25-node values of Zhao et al. (2026) are used, because they match the app and print mean and SD.
-2. **Children:** all child samples are well below the adult values (n-back $d'$, Go/No-Go commission errors). For digit span, Turkish children aged 7-12 reach 5.78 forward and 4.39 backward on a different scale (WISC-R scoring), so no child cut-off was created for it. For the BCST, children with ADHD make about 40% errors (Frontiers in Psychiatry 2026, fpsyt-17-1874399), which is typical under the adult cut-offs. Children aged 12 or younger still use the adult cut-offs for Stroop, digit span, BCST, Trail Making and task switching because no comparable child values were found.
-3. **BCST:** the healthy perseverative-error rate agrees across three samples (Fox 12.9%; Piper 12.9%; Karakaya 12.5% healthy vs. 13.5% ADHD, all young adults), so 12.9% is a stable reference. Task-switching values come from undergraduate students.
+2. **Children:** all child samples are well below the adult values (n-back $d'$, Go/No-Go commission errors). For digit span, Turkish children aged 7-12 reach 5.78 forward and 4.39 backward on a different scale (WISC-R scoring; Bahçıvan Saydam et al., 2015), so no child cut-off was created for it. For the BCST, children with ADHD make about 40% errors (Pan et al., 2026), which is typical under the adult cut-offs. Children aged 12 or younger still use the adult cut-offs for Stroop, digit span, BCST, Trail Making and task switching because no comparable child values were found.
+3. **BCST:** the healthy perseverative-error rate agrees across three samples (Fox et al., 2013: 12.9%; Piper et al., 2015: 12.9%; Karakaya & Öncü, 2026: 12.5% healthy vs. 13.5% ADHD, all young adults), so 12.9% is a stable reference. Task-switching values come from undergraduate students.
 4. **CPT-AX:** no cut-offs are defined because no suitable healthy reference was found. Its metrics are reported only.
 
 ### 3.2 Reference bars on the Results page
