@@ -19,14 +19,14 @@ Exact design values of the eight tasks. Each design follows a published source. 
 
 | `testId` | Main parameters | Seed | Source of the design |
 | :--- | :--- | :--- | :--- |
-| `stroop` | 6 practice + 48 trials (16 neutral `XXXX`, 16 congruent, 16 incongruent); 200 ms fixation; 1500 ms target (2 s response window); 4 colour buttons | 42 | King et al. (2007) timing; Yasumura et al. (2014) black colour-name buttons |
-| `go-no-go` | 8 practice + 72 trials in two blocks of 36 (75 % Go, then 25 % Go); 100 ms stimulus; 1000 ms window; ISI 1800-4000 ms | 31 | Kolodny et al. (2020) |
-| `cpt` | 10 practice + 80 letters in 4 blocks; 16 `A -> X` targets (20 %); 200 ms stimulus; 1500 ms ISI | 53 | Park & Waldman (2014); Levy et al. (2018) |
+| `stroop` | 6 practice + 48 trials (16 neutral `XXXX`, 16 congruent, 16 incongruent); 200 ms fixation; 1500 ms target (2 s response window); 4 colour buttons | 42 | King et al. (2007) 4-colour paradigm & 100–2000 ms RT bounds (fixation/target timing adapted); Yasumura et al. (2014) black colour-name buttons |
+| `go-no-go` | 8 practice + 72 trials in two blocks of 36 (75 % Go, then 25 % Go); 100 ms stimulus; 1000 ms window; ISI 1800-4000 ms | 31 | Kolodny et al. (2020) (ISI shortened from 1.8–12 s fMRI ITI) |
+| `cpt` | 10 practice + 80 letters in 4 blocks; 16 `A -> X` targets (20 %); 200 ms stimulus; 1500 ms ISI | 53 | Park & Waldman (2014) timing & blocks (trial count/target ratio adapted); Levy et al. (2018) |
 | `n-back` | n = 1, 2, 3; 30 scored trials + n priming trials; 40 % targets (12); 300 ms letter + 1700 ms ISI | 17 | Ehlis et al. (2008); Barth et al. (2016); Fishburn et al. (2014) |
 | `digit-span` | forward or backward; 14 lists; start length 3 (forward) or 2 (backward); 1 digit per second | 61 | Woods et al. (2011); Wells et al. (2018) |
 | `trail-making` | Part A: 25 nodes (`1-25`); Part B: 25 nodes (`1-A-2-B ... 12-L-13`); mouse; 30 x 30 Poisson layout; Connect-2-Dots baseline before Part A | 99 | Linari et al. (2022); Juantorena et al. (2026); Zhao et al. (2026); Kalka & Pawłowska (2013); Hagen et al. (2014); Oades & Christiansen (2008) |
 | `bcst` | 64 cards; run length 10; self-paced | 43 | PEBL BCST port; Fox et al. (2013) |
-| `task-switching` | 6 practice + 40 trials; 75 % congruent; about 50 % switches; cue 500 ms; CSI 1500 ms | 12 | Bugg & Braver (2016) |
+| `task-switching` | 6 practice + 40 trials; 75 % congruent; about 50 % switches; cue 500 ms; CSI 1500 ms | 12 | Bugg & Braver (2016) (Exp. 1 proportions & 500 ms cue; Exp. 3 1500 ms CSI) |
 
 ## 3. Trial timing
 
