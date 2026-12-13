@@ -73,3 +73,75 @@ describe('reference specs and bars', () => {
         a.ticks.forEach((t) => { expect(t).toBeGreaterThanOrEqual(a.lo - 1e-9); expect(t).toBeLessThanOrEqual(a.hi + 1e-9); });
     });
 });
+
+describe('Control rating zones', () => {
+    const mk = (value, dir, control = { mean: 100, sd: 10, n: null, src: 'woods2011' }, adhd = { mean: 110, sd: 12, n: null, src: 'woods2011' }) =>
+        ({ label: 'x', value, unit: '', decimals: 1, dir, min0: false, control, adhd });
+    const zonesOf = (html) => [...html.matchAll(/<path class="refbar__zone refbar__zone--(ok|warn|bad)" data-zone="\w+" d="M([\d.]+) /g)]
+        .map((m) => ({ kind: m[1], x: parseFloat(m[2]) }));
+    const trackSection = (html, label) => {
+        const start = html.indexOf(`>${label}</text>`);
+        const next = html.indexOf('refbar__label', start + 1);
+        return html.slice(start, next === -1 ? html.indexOf('refbar__pin') : next);
+    };
+
+    it('draws green/amber/red zones on the Control track only', () => {
+        const html = renderReferenceBar(mk(100, 'lower'));
+        expect(trackSection(html, 'Control')).toContain('refbar__zone--ok');
+        expect(trackSection(html, 'Control')).toContain('refbar__zone--warn');
+        expect(trackSection(html, 'Control')).toContain('refbar__zone--bad');
+        const adhd = trackSection(html, 'ADHD');
+        expect(adhd).not.toContain('refbar__zone');
+        expect(adhd).toContain('refbar__band refbar__adhd');
+    });
+
+    it('puts red on the high end for lower-is-better and on the low end for higher-is-better', () => {
+        const lower = zonesOf(renderReferenceBar(mk(100, 'lower'))).map((z) => z.kind);
+        const higher = zonesOf(renderReferenceBar(mk(100, 'higher'))).map((z) => z.kind);
+        expect(lower).toEqual(['ok', 'warn', 'bad']);
+        expect(higher).toEqual(['bad', 'warn', 'ok']);
+    });
+
+    it('labels scores by zone, including both directions', () => {
+        const label = (v, dir) => renderReferenceBar(mk(v, dir)).match(/refbar-caption__status">([^<]+)</)[1];
+        expect(label(105, 'lower')).toBe('Within range');
+        expect(label(115, 'lower')).toBe('Borderline');
+        expect(label(125, 'lower')).toBe('Outside range');
+        expect(label(85, 'higher')).toBe('Borderline');
+        expect(label(70, 'higher')).toBe('Outside range');
+    });
+
+    it('says "Better than average" only beyond 1 SD on the better side', () => {
+        const label = (v, dir) => renderReferenceBar(mk(v, dir)).match(/refbar-caption__status">([^<]+)</)[1];
+        expect(label(85, 'lower')).toBe('Better than average');
+        expect(label(115, 'higher')).toBe('Better than average');
+        expect(label(90, 'lower')).toBe('Within range');   // exactly 1 SD better
+        expect(label(95, 'lower')).toBe('Within range');
+        expect(label(105, 'higher')).toBe('Within range');
+        const html = renderReferenceBar(mk(85, 'lower'));
+        expect(html).toContain('data-status="normal"');
+        expect(html).toContain('badge--success');
+    });
+
+    it('shows "Not rated: no SD" and no zones when the Control SD is missing', () => {
+        for (const sd of [null, undefined, NaN, 0]) {
+            const html = renderReferenceBar(mk(105, 'lower', { mean: 100, sd, n: null, src: 'woods2011' }));
+            expect(html).toContain('Not rated: no SD');
+            expect(html).toContain('data-status="unrated"');
+            expect(html).not.toContain('refbar__zone');
+        }
+    });
+
+    it('does not claim a missing SD when there is no Control reference at all', () => {
+        const html = renderReferenceBar(mk(105, 'lower', null));
+        expect(html).not.toContain('refbar__zone');
+        expect(html).not.toContain('no SD</span>');
+        expect(html).toContain('No reference found for this metric');
+    });
+
+    it('keeps zones inside the plot area even when the value sits far outside', () => {
+        const html = renderReferenceBar(mk(400, 'lower'));
+        const xs = [...html.matchAll(/refbar__zone[^>]* d="M([\d.]+) /g)].map((m) => parseFloat(m[1]));
+        xs.forEach((x) => { expect(x).toBeGreaterThanOrEqual(44); expect(x).toBeLessThanOrEqual(348); });
+    });
+});

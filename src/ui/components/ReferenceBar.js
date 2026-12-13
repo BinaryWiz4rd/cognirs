@@ -31,7 +31,46 @@ const STATUS_TEXT = {
     [STATUS.OUTSIDE]:    'Outside range',
 };
 
+const BETTER_TEXT = 'Better than average';
+const UNRATED_NO_SD_TEXT = 'Not rated: no SD';
+
 const f1 = (n) => Math.round(n * 10) / 10;
+
+const hasUsableSd = (g) => !!g && Number.isFinite(g.mean) && Number.isFinite(g.sd) && g.sd > 0;
+
+/** Signed SD distance on the worse side of the Control mean (negative = better). Mirrors classifyAgainstControl. */
+function worseZ(value, control, dir) {
+    return dir === 'higher' ? (control.mean - value) / control.sd : (value - control.mean) / control.sd;
+}
+
+/** Rectangle with only the requested sides rounded (so zones follow the track's rounded ends). */
+function zonePath(xa, xb, y, h, r, roundLeft, roundRight) {
+    const rl = roundLeft ? r : 0;
+    const rr = roundRight ? r : 0;
+    return `M${f1(xa + rl)} ${y}H${f1(xb - rr)}`
+        + (rr ? `A${rr} ${rr} 0 0 1 ${f1(xb)} ${y + rr}V${f1(y + h - rr)}A${rr} ${rr} 0 0 1 ${f1(xb - rr)} ${y + h}` : `V${y + h}`)
+        + `H${f1(xa + rl)}`
+        + (rl ? `A${rl} ${rl} 0 0 1 ${f1(xa)} ${f1(y + h - rl)}V${f1(y + rl)}A${rl} ${rl} 0 0 1 ${f1(xa + rl)} ${y}` : `V${y}`)
+        + 'Z';
+}
+
+/**
+ * Rating zones for the Control track, in axis order (left to right).
+ * Within/better = green, 1-2 SD worse = amber, >2 SD worse = red. Direction decides which side is "worse".
+ */
+function controlZones(control, dir, xs) {
+    const { mean, sd } = control;
+    const clampX = (v) => Math.min(X1, Math.max(X0, xs(v)));
+    const higher = dir === 'higher';
+    const edges = higher
+        ? [[-Infinity, mean - 2 * sd, 'bad'], [mean - 2 * sd, mean - sd, 'warn'], [mean - sd, Infinity, 'ok']]
+        : [[-Infinity, mean + sd, 'ok'], [mean + sd, mean + 2 * sd, 'warn'], [mean + 2 * sd, Infinity, 'bad']];
+    return edges.map(([a, b, kind]) => {
+        const xa = a === -Infinity ? X0 : clampX(a);
+        const xb = b === Infinity ? X1 : clampX(b);
+        return { kind, xa, xb };
+    }).filter((z) => z.xb - z.xa > 0.05);
+}
 
 function groupSummary(label, g, spec, cite) {
     if (!g) return '';
@@ -39,7 +78,7 @@ function groupSummary(label, g, spec, cite) {
     return `<span class="refbar-caption__item">${label} ${esc(formatReferenceValue(g.mean, spec))}${esc(spread)} <sup>[${cite(g.src)}]</sup></span>`;
 }
 
-function trackSvg(key, label, g, xs, spec) {
+function trackSvg(key, label, g, xs, spec, zones = false) {
     const y = TRACK_Y[key];
     const mid = y + TRACK_H / 2;
     const cls = `refbar__${key}`;
@@ -54,12 +93,23 @@ function trackSvg(key, label, g, xs, spec) {
     }
 
     const mx = xs(g.mean);
+    const showZones = zones && hasUsableSd(g);
+    if (showZones) {
+        const ZX0 = X0 + 1;
+        const ZX1 = X1 - 1;
+        for (const z of controlZones(g, spec.dir, xs)) {
+            const xa = Math.max(ZX0, z.xa);
+            const xb = Math.min(ZX1, z.xb);
+            if (xb - xa <= 0.05) continue;
+            parts.push(`<path class="refbar__zone refbar__zone--${z.kind}" data-zone="${z.kind}" d="${zonePath(xa, xb, y + 1, TRACK_H - 2, 4, xa <= ZX0 + 0.01, xb >= ZX1 - 0.01)}"/>`);
+        }
+    }
     if (Number.isFinite(g.sd)) {
         const lo = xs(g.mean - g.sd);
         const hi = xs(g.mean + g.sd);
         const bx0 = Math.max(X0, lo);
         const bx1 = Math.min(X1, hi);
-        parts.push(`<rect class="refbar__band ${cls}" x="${f1(bx0)}" y="${y + 1}" width="${f1(Math.max(0, bx1 - bx0))}" height="${TRACK_H - 2}" rx="3" ry="3"/>`);
+        if (!showZones) parts.push(`<rect class="refbar__band ${cls}" x="${f1(bx0)}" y="${y + 1}" width="${f1(Math.max(0, bx1 - bx0))}" height="${TRACK_H - 2}" rx="3" ry="3"/>`);
         parts.push(`<line class="refbar__whisker ${cls}" x1="${f1(bx0)}" y1="${mid}" x2="${f1(bx1)}" y2="${mid}"/>`);
         if (lo >= X0) parts.push(`<line class="refbar__cap ${cls}" x1="${f1(lo)}" y1="${mid - 4}" x2="${f1(lo)}" y2="${mid + 4}"/>`);
         if (hi <= X1) parts.push(`<line class="refbar__cap ${cls}" x1="${f1(hi)}" y1="${mid - 4}" x2="${f1(hi)}" y2="${mid + 4}"/>`);
@@ -74,7 +124,11 @@ function trackSvg(key, label, g, xs, spec) {
  * @returns {string} HTML for the chart and its caption
  */
 export function renderReferenceBar(spec, cite = () => 1) {
-    const axis = computeAxis(spec);
+    // Widen the axis to Control mean +/- 2 SD so the amber and red zones are always on the chart.
+    const axisSpec = hasUsableSd(spec.control)
+        ? { ...spec, control: { ...spec.control, sd: spec.control.sd * 2 } }
+        : spec;
+    const axis = computeAxis(axisSpec);
     const xs = (v) => X0 + ((v - axis.lo) / (axis.hi - axis.lo)) * (X1 - X0);
     const status = classifyAgainstControl(spec.value, spec.control, spec.dir);
     const higherBetter = spec.dir === 'higher';
@@ -94,8 +148,11 @@ export function renderReferenceBar(spec, cite = () => 1) {
              + `<text class="refbar__tick" x="${x}" y="${TICK_LABEL_Y}" text-anchor="middle">${esc(label)}</text>`;
     }).join('');
 
-    const statusLabel = STATUS_TEXT[status]
-        ?? 'Not rated';
+    const control = spec.control;
+    const betterThanAverage = status === STATUS.NORMAL && worseZ(spec.value, control, spec.dir) < -1;
+    let statusLabel = STATUS_TEXT[status] ?? 'Not rated';
+    if (betterThanAverage) statusLabel = BETTER_TEXT;
+    else if (status === STATUS.UNRATED && control && !hasUsableSd(control)) statusLabel = UNRATED_NO_SD_TEXT;
     const aria = `${spec.label}: your value ${valueText}. ${statusLabel}. ${header.replace(/\s+/g, ' ')}.`;
 
     const svg = `
@@ -104,7 +161,7 @@ export function renderReferenceBar(spec, cite = () => 1) {
         <text class="refbar__direction" x="${(X0 + X1) / 2}" y="9" text-anchor="middle">${esc(header)}</text>
         ${grid}
         <line class="refbar__axis" x1="${X0}" y1="${AXIS_Y}" x2="${X1}" y2="${AXIS_Y}"/>
-        ${trackSvg('control', 'Control', spec.control, xs, spec)}
+        ${trackSvg('control', 'Control', spec.control, xs, spec, true)}
         ${trackSvg('adhd', 'ADHD', spec.adhd, xs, spec)}
         <g class="refbar__pin">
           <line class="refbar__pin-line" x1="${f1(vx)}" y1="${TRACK_Y.control - 3}" x2="${f1(vx)}" y2="${PILL_Y}"/>
@@ -121,7 +178,7 @@ export function renderReferenceBar(spec, cite = () => 1) {
     }[status];
 
     return `
-      <div class="refbar refbar--${status}" data-status="${status}">
+      <div class="refbar refbar--${status}${betterThanAverage ? ' refbar--better' : ''}" data-status="${status}">
         <div class="refbar__scroll">${svg}</div>
         <div class="refbar-caption">
           <span class="badge ${badgeClass} refbar-caption__status">${esc(statusLabel)}</span>

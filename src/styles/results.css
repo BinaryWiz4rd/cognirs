@@ -306,7 +306,35 @@
     --refbar-accent: var(--color-text-secondary);
     --refbar-control: var(--color-primary);
     --refbar-adhd: #8a6cc2;
+    --refbar-zone-ok:   var(--color-success);
+    --refbar-zone-warn: var(--color-warning);
+    --refbar-zone-bad:  var(--color-danger);
+    --refbar-zone-opacity: 0.32;
+    --refbar-pill-bg: var(--color-text);
+    --refbar-pill-fg: #fff;
+    --refbar-dot-ring: #fff;
     margin-top: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .refbar {
+        --refbar-zone-ok:   #4cc38a;
+        --refbar-zone-warn: #e6a93a;
+        --refbar-zone-bad:  #ef6b7b;
+        --refbar-zone-opacity: 0.45;
+        --refbar-pill-bg: #e8eefa;
+        --refbar-pill-fg: #14203a;
+        --refbar-dot-ring: #14203a;
+    }
+}
+:root[data-theme="dark"] .refbar {
+    --refbar-zone-ok:   #4cc38a;
+    --refbar-zone-warn: #e6a93a;
+    --refbar-zone-bad:  #ef6b7b;
+    --refbar-zone-opacity: 0.45;
+    --refbar-pill-bg: #e8eefa;
+    --refbar-pill-fg: #14203a;
+    --refbar-dot-ring: #14203a;
 }
 .refbar--normal     { --refbar-accent: var(--color-success); }
 .refbar--borderline { --refbar-accent: var(--color-warning); }
@@ -328,14 +356,18 @@
 .refbar__control { --g: var(--refbar-control); }
 .refbar__adhd    { --g: var(--refbar-adhd); }
 .refbar__band    { fill: var(--g); fill-opacity: 0.2; }
+
+.refbar__zone--ok   { fill: var(--refbar-zone-ok);   fill-opacity: var(--refbar-zone-opacity); }
+.refbar__zone--warn { fill: var(--refbar-zone-warn); fill-opacity: var(--refbar-zone-opacity); }
+.refbar__zone--bad  { fill: var(--refbar-zone-bad);  fill-opacity: var(--refbar-zone-opacity); }
 .refbar__mean    { stroke: var(--g); stroke-width: 2; stroke-linecap: round; }
 .refbar__whisker { stroke: var(--g); stroke-width: 1; stroke-dasharray: 4 3; }
 .refbar__cap     { stroke: var(--g); stroke-width: 1; }
 
 .refbar__pin-line  { stroke: var(--refbar-accent); stroke-width: 1.5; }
-.refbar__dot       { fill: var(--refbar-accent); stroke: #fff; stroke-width: 1.5; }
-.refbar__pill      { fill: var(--color-text); }
-.refbar__pill-text { font-family: var(--font-mono); font-size: 8px; fill: #fff; }
+.refbar__dot       { fill: var(--refbar-accent); stroke: var(--refbar-dot-ring); stroke-width: 1.5; }
+.refbar__pill      { fill: var(--refbar-pill-bg); }
+.refbar__pill-text { font-family: var(--font-mono); font-size: 8px; fill: var(--refbar-pill-fg); }
 
 .refbar-caption {
     display: flex;
