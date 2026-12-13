@@ -10,7 +10,7 @@
  * - Participants aged 12 or younger get child references where a child sample exists (Go/No-Go
  *   commission errors and Go RT, n-back d'); for them the adult Go/No-Go bars are left out.
  * - CPT-AX has no comparable published values for this task version, so it carries no reference
- *   bars (see docs/TECHNICAL.md, section 6.3).
+ *   bars (see docs).
  */
 
 import { computeDPrime }          from '../tasks/taskRegistry.js';

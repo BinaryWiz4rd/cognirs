@@ -15,7 +15,7 @@
  *
  * Participants aged 12 or younger get the child values when a child sample exists; all others
  * get the adult values. Fixed cut-offs are NOT clinical norms and carry no sex adjustment.
- * The full table with references is in docs/TECHNICAL.md, section 6.3.
+ * The full table with references is in docs.
  */
 
 export const CHILD_MAX_AGE = 12;

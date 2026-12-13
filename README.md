@@ -48,15 +48,16 @@ npm run preview
 ## Running a session
 
 1. Open **New session** from the top bar or home screen.
-2. Fill in the participant ID, age, and group (`Neurotypical control` or `ADHD`).
-3. Under **fNIRS device**, pick a source and click **Connect stream**:
-  - **Cortivision (WebSocket)** - connects to `ws://127.0.0.1:5732` when the headset stream is active.
-  - **50 Hz Simulator (Offline)** - generates synthetic 8-channel `HbO`/`HbR` data so you can run and test everything without hardware.
+2. Fill in the participant ID, age, and group (`Neurotypical control` or `ADHD`). Sex assigned at birth and notes are optional.
+3. Under **fNIRS device**, pick an acquisition source and click **Connect**:
+  - **Cortivision / LSL Bridge** - connects to `ws://127.0.0.1:5732` while `scripts/lsl_bridge.py` is running and the headset stream is active (see [LSL bridge setup](docs/hardware/lsl-bridge.md)).
+  - **Without fNIRS device (Simulation)** - generates a synthetic 50 Hz, 8-channel `HbO`/`HbR` stream so you can run and test everything without hardware.
   - **WebSerial COM Port** - connects directly to a serial fNIRS device over USB.
 4. Check the tasks you want to include in the battery and click **Begin session**.
-5. When the battery finishes, the **Results** page shows per-task metrics and lets you download:
+5. When the battery finishes, the **Results** page shows per-task metrics and lets you download from the **Export** menu:
   - Behavioral trial data (`.csv`)
-  - Timestamped `HbO`/`HbR` samples with task markers (`.csv`)
+  - Timestamped `HbO`/`HbR` samples (`.csv`)
+  - Task markers and session events (`.csv`)
   - Full session dump (`.json`)
 
 ## Included tasks
@@ -69,9 +70,19 @@ npm run preview
 
 ```bash
 npm test
+pip install websockets pytest
 pytest -v
 ```
 
 ## Documentation
 
-For the LSL-to-WebSocket bridge setup, clock synchronization, binary packet format, and export schemas, see [docs/TECHNICAL.md](docs/TECHNICAL.md).
+The [docs](docs/README.md) folder is split by topic:
+
+| Topic | Page |
+| :--- | :--- |
+| Architecture and session flow | [docs/architecture/overview.md](docs/architecture/overview.md) |
+| LSL bridge, clock synchronization, binary packet format | [docs/hardware/lsl-bridge.md](docs/hardware/lsl-bridge.md), [docs/hardware/fnirs-pipeline.md](docs/hardware/fnirs-pipeline.md) |
+| Tasks and their parameters | [docs/tasks/task-catalog.md](docs/tasks/task-catalog.md) |
+| Metrics, grading and cut-offs | [docs/analysis/grading-and-cutoffs.md](docs/analysis/grading-and-cutoffs.md) |
+| Export schemas | [docs/data/exports.md](docs/data/exports.md) |
+| Sources | [docs/references.md](docs/references.md) |

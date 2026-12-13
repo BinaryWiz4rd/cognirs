@@ -3,10 +3,6 @@
  * per-area performance indicators (good / average / to work on), one-line tips for the weak areas
  * and, when real fNIRS samples exist, a brief hemodynamic interpretation.
  * In simulation mode no samples are recorded, so no hemodynamic analysis is produced.
- *
- * IMPORTANT: the cut-offs come from src/analysis/Cutoffs.js (published healthy-control values, with a
- * child set for participants aged 12 or younger). They are for the simplified tasks used in COGNIRS,
- * are NOT clinical norms and carry no sex adjustment. The output is descriptive, never diagnostic.
  */
 
 import { computeDPrime }            from '../tasks/taskRegistry.js';
