@@ -13,8 +13,6 @@
 
 **COGNIRS** is a browser-based cognitive testing platform paired with real-time **fNIRS** recording. It runs a battery of executive function tasks while streaming time-locked `HbO` and `HbR` concentration data from a Cortivision PHOTON Cap C20 or a built-in 50 Hz simulator.
 
-> This project is still in development.
-
 ## Getting started
 
 You need **Node.js 22+** and a Chromium-based browser (Chrome, Edge, or Brave).
